@@ -1,10 +1,11 @@
-// Fase 2 - Pruebas de almacenamiento (Repositorio) y primer entendimiento del lenguaje (Nlu básico).
+
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Nlu.hpp"
@@ -16,7 +17,7 @@ static int fallos = 0;
         if (!(cond)) { std::printf("  FALLO línea %d: %s\n", __LINE__, #cond); ++fallos; } \
     } while (0)
 
-// Domingo 11-oct-2026, 15:00 (hora local, con TZ=UTC)
+
 static std::time_t AHORA() {
     std::tm t{}; t.tm_year = 126; t.tm_mon = 9; t.tm_mday = 11; t.tm_hour = 15; t.tm_isdst = -1;
     return std::mktime(&t);
@@ -34,7 +35,7 @@ static std::string carpetaTemporal(const char* nombre) {
 int main() {
     setenv("TZ", "UTC", 1);
     tzset();
-    {  // ── Repositorio en memoria ──
+    {
         Repositorio r;
         r.agregarTarea(Tarea("baja", 0, false, Prioridad::Baja));
         r.agregarTarea(Tarea("alta", 0, false, Prioridad::Alta));
@@ -43,11 +44,11 @@ int main() {
         CHECK(v.size() == 3 && v[0].titulo() == "alta" && v[1].titulo() == "media" && v[2].titulo() == "baja");
         CHECK(r.contarPendientes() == 3);
         CHECK(r.completarTarea(v[0].id()) && r.contarPendientes() == 2);
-        CHECK(r.tareas().back().completada());  // las completadas pasan al final
+        CHECK(r.tareas().back().completada());
         CHECK(r.reabrirTarea(v[0].id()) && r.tareas()[0].titulo() == "alta");
         CHECK(!r.completarTarea(999));
 
-        auto por2 = r.buscarTarea("2", true);  // "tarea 2" = la 2.ª pendiente
+        auto por2 = r.buscarTarea("2", true);
         CHECK(por2 && r.obtenerTarea(*por2)->titulo() == "media");
         CHECK(!r.buscarTarea("9", true) && !r.buscarTarea("0", true));
         auto porPalabra = r.buscarTarea("la tarea baja", true);
@@ -55,7 +56,7 @@ int main() {
 
         Tarea quitada = *r.obtenerTarea(v[1].id());
         CHECK(r.eliminarTarea(quitada.id()) && !r.eliminarTarea(quitada.id()));
-        r.restaurarTarea(quitada);  // conserva el id original
+        r.restaurarTarea(quitada);
         CHECK(r.obtenerTarea(quitada.id()).has_value());
 
         r.agregarNota(Nota("a", "primera", "General"));
@@ -63,7 +64,7 @@ int main() {
         CHECK(r.notas().size() == 2);
         CHECK(r.eliminarNota(b.id()) && r.notas().size() == 1 && !r.eliminarNota(b.id()));
     }
-    {  // ── Persistencia atómica ──
+    {
         const std::string d = carpetaTemporal("fase2");
         {
             Repositorio r(d);
@@ -73,29 +74,70 @@ int main() {
             CHECK(!std::filesystem::exists(d + "/tareas.txt.tmp"));
         }
         {
-            Repositorio r(d);  // se recarga desde archivos
+            Repositorio r(d);
             auto v = r.tareas();
             CHECK(v.size() == 2 && v[0].titulo() == "alta" && v[1].titulo() == "baja");
             CHECK(r.notas().size() == 1 && r.notas()[0].categoria() == "Universidad");
             Tarea nueva = r.agregarTarea(Tarea("otra", 0, false, Prioridad::Media));
-            CHECK(nueva.id() > v[0].id() && nueva.id() > v[1].id());  // los id no se repiten tras recargar
+            CHECK(nueva.id() > v[0].id() && nueva.id() > v[1].id());
         }
         std::filesystem::remove_all(d);
     }
+    {
+        Repositorio r;
+        std::vector<int> ids;
+        for (int i = 0; i < 80; ++i)
+            ids.push_back(r.agregarTarea(Tarea("tarea " + std::to_string(i), 0, false, Prioridad::Media)).id());
+        auto ultima = r.obtenerTarea(ids.back());
+        CHECK(ultima && ultima->titulo() == "tarea 79");
+        CHECK(r.completarTarea(ids[40]));
+        auto completada = r.obtenerTarea(ids[40]);
+        CHECK(completada && completada->completada());
+        CHECK(r.reabrirTarea(ids[40]));
+        completada = r.obtenerTarea(ids[40]);
+        CHECK(completada && !completada->completada());
+        CHECK(r.eliminarTarea(ids[10]) && !r.obtenerTarea(ids[10]));
+
+        Repositorio copia = r;
+        ultima = copia.obtenerTarea(ids.back());
+        CHECK(ultima && ultima->titulo() == "tarea 79");
+        CHECK(copia.completarTarea(ids.back()));
+        ultima = r.obtenerTarea(ids.back());
+        CHECK(ultima && !ultima->completada());
+
+        Repositorio asignada;
+        asignada = r;
+        auto intermedia = asignada.obtenerTarea(ids[20]);
+        CHECK(intermedia && intermedia->titulo() == "tarea 20");
+        CHECK(asignada.eliminarTarea(ids[20]) && r.obtenerTarea(ids[20]));
+
+        Repositorio movida(std::move(copia));
+        CHECK(movida.obtenerTarea(ids.back()));
+        CHECK(copia.agregarTarea(Tarea("nueva", 0, false, Prioridad::Media)).id() == 1);
+        asignada = std::move(movida);
+        CHECK(asignada.obtenerTarea(ids.back()));
+
+        std::vector<int> notas;
+        for (int i = 0; i < 80; ++i)
+            notas.push_back(r.agregarNota(Nota("nota " + std::to_string(i), "contenido", "General")).id());
+        CHECK(r.eliminarNota(notas[40]) && r.notas().size() == 79);
+        Repositorio copiaConNotas = r;
+        CHECK(copiaConNotas.eliminarNota(notas.back()) && r.notas().size() == 79);
+    }
     Nlu nlu;
-    {  // ── Nlu: intenciones y entidades básicas ──
+    {
         auto r = nlu.analizar("Agendar reunión de Programación 3 a las 4", AHORA());
         CHECK(r.intencion == Intencion::CrearTarea);
         CHECK(r.entidades.asunto == "Reunión de Programación 3");
         CHECK(r.entidades.tieneHora);
         std::tm t = tmLocal(r.entidades.cuando);
-        CHECK(t.tm_hour == 16 && t.tm_mday == 11);  // «a las 4» a las 15:00 -> 4 de la tarde
+        CHECK(t.tm_hour == 16 && t.tm_mday == 11);
     }
     {
         auto r = nlu.analizar("Recordar clase de la ULA a las 10", AHORA());
         CHECK(r.intencion == Intencion::CrearTarea && r.entidades.asunto == "Clase de la ULA");
         std::tm t = tmLocal(r.entidades.cuando);
-        CHECK(t.tm_hour == 10 && t.tm_mday == 12);  // las 10 de hoy ya pasaron -> mañana
+        CHECK(t.tm_hour == 10 && t.tm_mday == 12);
     }
     {
         auto r = nlu.analizar("Recuérdame entregar el informe mañana a las 8 de la mañana", AHORA());
@@ -130,7 +172,7 @@ int main() {
     CHECK(nlu.analizar("¿Qué hora es?", AHORA()).intencion == Intencion::FechaHora);
     CHECK(nlu.analizar("muéstrame mis notas", AHORA()).intencion == Intencion::ListarNotas);
     CHECK(nlu.analizar("blablabla", AHORA()).intencion == Intencion::Desconocida);
-    {  // robustez: números enormes y órdenes gigantes no lanzan excepciones
+    {
         bool lanzo = false;
         try {
             nlu.analizar("agendar llamar en 99999999999 dias", AHORA());

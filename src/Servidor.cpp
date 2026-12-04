@@ -3,11 +3,16 @@
 #include "Texto.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <regex>
 #include <set>
 #include <sstream>
+#include <stdexcept>
+#include <system_error>
+#include <thread>
 
 namespace fs = std::filesystem;
 using habilidades::norm;
@@ -37,8 +42,7 @@ std::string tipoDe(const fs::path& p) {
     return it == tipos.end() ? "application/octet-stream" : it->second;
 }
 
-const std::set<std::string> VERBOS_INVESTIGACION = {"investiga", "investigame", "busca", "buscame", "averigua", "googlea", "navega",
-                                                    "analiza", "piensa", "razona", "compara", "explica", "explicame", "resume"};
+const std::set<std::string> VERBOS_INVESTIGACION = {"investiga", "investigame", "busca", "buscame", "averigua", "googlea", "navega"};
 const std::set<std::string> RELLENO = {"jarvis", "por", "favor", "oye", "hey"};
 
 std::vector<std::string> separar(const std::string& s) {
@@ -458,7 +462,7 @@ bool expresaMalDia(const std::string& texto) {
                            "tuve un dia pesado", "tuve un dia terrible"});
 }
 
-// «llámame Daniel», «me llamo Daniel», «mi nombre es Daniel» (también tras «Nix,»).
+
 std::optional<std::string> nombreDeclarado(const std::string& frase) {
     static const std::vector<std::vector<std::string>> patrones = {
         {"llamame"}, {"me", "llamo"}, {"mi", "nombre", "es"}, {"puedes", "llamarme"}, {"puede", "llamarme"}};
@@ -466,7 +470,7 @@ std::optional<std::string> nombreDeclarado(const std::string& frase) {
     std::vector<std::string> normales;
     for (const auto& w : originales) normales.push_back(norm(w));
     for (const auto& pat : patrones) {
-        for (size_t k = 0; k <= 1 && k + pat.size() < originales.size() + 0; ++k) {  // como mucho un «Jarvis» delante
+        for (size_t k = 0; k <= 1 && k + pat.size() < originales.size() + 0; ++k) {
             bool igual = true;
             for (size_t j = 0; j < pat.size(); ++j) igual = igual && k + j < normales.size() && normales[k + j] == pat[j];
             if (!igual) continue;
@@ -514,9 +518,9 @@ long idDe(const Json& j) {
     try { return std::stol(j.texto("-1")); } catch (...) { return -1; }
 }
 
-}  // namespace
+}
 
-// ───────────────────────── Construcción ─────────────────────────
+
 
 Servidor::Servidor(ConfigServidor cfg, FuncionHttp http) : cfg_(std::move(cfg)), http_(std::move(http)), inicio_(std::time(nullptr)) {
     fs::create_directories(cfg_.datos);
@@ -524,7 +528,6 @@ Servidor::Servidor(ConfigServidor cfg, FuncionHttp http) : cfg_(std::move(cfg)),
     const bool existia = fs::exists(rutaAjustes);
     ajustes_.trato = cfg_.tratoInicial.empty() ? "señor" : cfg_.tratoInicial;
     ajustes_.ciudad = cfg_.ciudadInicial;
-    ajustes_.proveedor = !cfg_.claveClaude.empty() ? "claude" : !cfg_.claveGemini.empty() ? "gemini" : "local";
     if (existia) ajustes_.cargar(rutaAjustes);
 
     tz_ = habilidades::tzValida(cfg_.zonaInicial) ? cfg_.zonaInicial : "UTC";
@@ -537,9 +540,49 @@ Servidor::Servidor(ConfigServidor cfg, FuncionHttp http) : cfg_(std::move(cfg)),
     ctxHab_.reloj = cfg_.reloj;
 }
 
+Servidor::~Servidor() {
+    if (hiloAutodestruccion_.joinable()) hiloAutodestruccion_.join();
+}
+
+void Servidor::ejecutarBorradoAutodestruccion() {
+    try {
+        for (const char* archivo : {"tareas.txt", "tareas.txt.tmp", "notas.txt", "notas.txt.tmp",
+                                    "closet.txt", "closet.txt.tmp", "ajustes.json", "ajustes.json.tmp"}) {
+            std::error_code ec;
+            fs::remove(fs::path(cfg_.datos) / archivo, ec);
+            if (ec) throw std::runtime_error("No se pudo borrar " + std::string(archivo) + ": " + ec.message());
+        }
+
+        ajustes_ = Ajustes{};
+        guardarAjustes();
+        if (!fs::is_regular_file(fs::path(cfg_.datos) / "ajustes.json"))
+            throw std::runtime_error("No se pudieron guardar los ajustes limpios.");
+
+        asistente_ = std::make_unique<Asistente>(cfg_.datos, ajustes_.trato);
+        if (cfg_.reloj) asistente_->usarReloj(cfg_.reloj);
+        memHab_ = habilidades::Memoria{};
+        memoriaLocal_.clear();
+        recomendacionPendiente_.clear();
+        outfitJson_ = Json();
+        climaCache_ = Json();
+        climaHora_ = 0;
+        climaCiudad_.clear();
+        opcionesAnimo_.clear();
+        actividadAnimoElegida_.clear();
+        esperandoEleccionAnimo_ = false;
+        esperandoHoraAnimo_ = false;
+        inicio_ = std::time(nullptr);
+        autodestruccionCompletada_ = true;
+    } catch (const std::exception& e) {
+        errorAutodestruccion_ = e.what();
+        autodestruccionCompletada_ = true;
+        std::cerr << "Falló el borrado automático de datos de Nix: " << errorAutodestruccion_ << '\n';
+    }
+}
+
 void Servidor::cambiarTrato(const std::string& nuevo) {
     ajustes_.trato = nuevo;
-    asistente_ = std::make_unique<Asistente>(cfg_.datos, nuevo);  // recarga los mismos archivos
+    asistente_ = std::make_unique<Asistente>(cfg_.datos, nuevo);
     if (cfg_.reloj) asistente_->usarReloj(cfg_.reloj);
 }
 
@@ -551,22 +594,17 @@ habilidades::Contexto& Servidor::contextoHabilidades() {
         habilidades::EstadoSistema e;
         for (const Tarea& t : asistente_->tareas()) e.tareas += t.completada() ? 0 : 1;
         e.notas = static_cast<int>(asistente_->notas().size());
-        e.nube = ajustes_.proveedor != "local";
-        e.proveedor = ajustes_.proveedor == "claude" ? "Claude" : ajustes_.proveedor == "gemini" ? "Gemini" : ajustes_.proveedor == "ollama" ? "Ollama" : "";
         e.minutos = static_cast<int>((std::time(nullptr) - inicio_) / 60);
         return e;
     };
     return ctxHab_;
 }
 
-// ───────────────────────── Datos de la API ─────────────────────────
+
 
 Json Servidor::estadoAjustes() const {
     Json j = Json::objeto();
-    j["proveedor"] = ajustes_.proveedor; j["nivel"] = ajustes_.nivel; j["modeloGemini"] = ajustes_.modeloGemini;
-    j["modeloOllama"] = ajustes_.modeloOllama; j["trato"] = ajustes_.trato; j["ciudad"] = ajustes_.ciudad; j["tz"] = tz_;
-    j["claves"]["claude"] = !cfg_.claveClaude.empty();
-    j["claves"]["gemini"] = !cfg_.claveGemini.empty();
+    j["trato"] = ajustes_.trato; j["ciudad"] = ajustes_.ciudad; j["tz"] = tz_;
     return j;
 }
 
@@ -597,7 +635,7 @@ Json Servidor::climaJson() {
     j["temperaturaMaxima"] = c.temperaturaMaxima;
     j["paraguas"] = c.paraguas;
     j["abrigo"] = c.abrigo;
-    if (c.disponible) { climaCache_ = j; climaHora_ = t; climaCiudad_ = ajustes_.ciudad; }  // un fallo no se guarda: se reintenta
+    if (c.disponible) { climaCache_ = j; climaHora_ = t; climaCiudad_ = ajustes_.ciudad; }
     return j;
 }
 
@@ -611,31 +649,6 @@ Json Servidor::notasJson() const {
     Json j = Json::objeto();
     j["notas"] = lista;
     return j;
-}
-
-std::string Servidor::contextoTareas() const {
-    std::string lista;
-    int n = 0;
-    for (const Tarea& t : asistente_->tareas()) {
-        if (t.completada() || n >= 15) continue;
-        lista += (n++ ? "; " : "") + t.titulo() + (t.cuando() ? " (" + asistente_->describirCuando(t.cuando(), t.tieneHora()) + ")" : "");
-    }
-    return lista.empty() ? "ninguna" : lista;
-}
-
-std::string Servidor::contextoPreferencias() const {
-    std::string preferencias;
-    size_t restantes = 1000;
-    const auto notas = asistente_->notas();
-    for (auto it = notas.rbegin(); it != notas.rend(); ++it) {
-        const Nota& n = *it;
-        if (n.categoria() != "Preferencias" || restantes == 0) continue;
-        const std::string nota = recortarUtf8(n.contenido(), restantes);
-        if (nota.empty()) continue;
-        preferencias += (preferencias.empty() ? "" : "; ") + nota;
-        restantes -= nota.size();
-    }
-    return preferencias.empty() ? "ninguna registrada" : preferencias;
 }
 
 std::string Servidor::contextoConversacionLocal() const {
@@ -845,13 +858,13 @@ std::optional<std::string> Servidor::recomendarLocal(const std::string& texto, c
                  {"amigos", "una salida con amigos"}, {"amigas", "una salida con amigas"}}) {
             if (contieneUna(q, {e.first})) { ocasion = e.second; break; }
         }
-        // Con prendas guardadas, la recomendación sale del closet del usuario; el texto genérico queda de respaldo.
+
         std::string sufijoCloset;
         if (!asistente_->prendas().empty()) {
             std::string compromisoHoy;
             bool estiloDeAgenda = false;
-            if (!formal && !casual && !contextoInformal) {  // sin pista en la frase: manda el primer compromiso de hoy con estilo
-                std::optional<Tarea> elegida;  // copia: tareas() devuelve un vector temporal
+            if (!formal && !casual && !contextoInformal) {
+                std::optional<Tarea> elegida;
                 for (const Tarea& t : asistente_->tareas()) {
                     if (t.completada() || !t.cuando() || !mismoDia(t.cuando(), ahora()) || t.estiloEvento().empty()) continue;
                     if (!elegida || t.cuando() < elegida->cuando()) elegida = t;
@@ -928,7 +941,7 @@ std::optional<std::string> Servidor::recomendarLocal(const std::string& texto, c
             std::string respuesta = "Hoy podría ";
             for (size_t i = 0; i < favoritas.size(); ++i)
                 respuesta += (i ? (i + 1 == favoritas.size() ? " o " : ", ") : "") + minusculaInicial(favoritas[i]);
-            return respuesta + ", según las actividades que ya disfruta.";
+            return respuesta + ". ¿Cuál le apetece más?";
         }
         return "Hoy le propongo una actividad sencilla: salir a caminar, conversar con alguien de confianza, leer o preparar algo que disfrute.";
     }
@@ -1067,7 +1080,7 @@ std::string Servidor::generarIcs() const {
     return s + "END:VCALENDAR\r\n";
 }
 
-// ───────────────────────── Enrutado de mensajes ─────────────────────────
+
 
 Json Servidor::responder(const std::string& entrada) {
     const std::string texto = recortarUtf8(recortar(entrada), 2000);
@@ -1075,7 +1088,7 @@ Json Servidor::responder(const std::string& entrada) {
     auto fin = [&](const std::string& respuesta, const char* origen) {
         out["respuesta"] = respuesta;
         out["origen"] = origen;
-        if (!outfitJson_.esNulo()) { out["outfit"] = outfitJson_; outfitJson_ = Json(); }  // la interfaz lo dibuja como tarjeta
+        if (!outfitJson_.esNulo()) { out["outfit"] = outfitJson_; outfitJson_ = Json(); }
         memoriaLocal_.push_back({texto, respuesta});
         if (memoriaLocal_.size() > 6) memoriaLocal_.erase(memoriaLocal_.begin());
         return out;
@@ -1083,7 +1096,7 @@ Json Servidor::responder(const std::string& entrada) {
     if (texto.empty()) return fin("", "local");
 
     std::unique_lock<std::mutex> lk(m_);
-    if (asistente_->esperandoRespuesta())  // confirmaciones y «¿formal o informal?»: la respuesta es para el núcleo
+    if (asistente_->esperandoRespuesta())
         return fin(procesarNucleo(texto), "local");
 
     const std::string fraseSinInvocacion = quitarInvocacion(texto);
@@ -1198,7 +1211,7 @@ Json Servidor::responder(const std::string& entrada) {
             }
         }
         if (seleccion == opcionesAnimo_.size()) {
-            if (entiende && ordenNueva) {  // una orden explícita inicia otro hilo
+            if (entiende && ordenNueva) {
                 esperandoEleccionAnimo_ = false;
                 opcionesAnimo_.clear();
             } else {
@@ -1236,7 +1249,7 @@ Json Servidor::responder(const std::string& entrada) {
     }
 
     habilidades::Contexto& ctx = contextoHabilidades();
-    if (auto h = habilidades::manejar(texto, ctx, entiende)) {  // cálculo, clima, Wikipedia… sin IA
+    if (auto h = habilidades::manejar(texto, ctx, entiende)) {
         recomendacionPendiente_.clear();
         if (!h->ajusteCiudad.empty()) { ajustes_.ciudad = h->ajusteCiudad; guardarAjustes(); }
         fin(h->respuesta, "habilidad");
@@ -1255,34 +1268,13 @@ Json Servidor::responder(const std::string& entrada) {
         investiga = i < p.size() && VERBOS_INVESTIGACION.count(p[i]);
     }
     if (investiga || !entiende) {
-        const std::string trato = ajustes_.trato, proveedor = ajustes_.proveedor;
-        if (proveedor == "local") {  // sin IA: «investiga X» / «busca X» se resuelve con Wikipedia
-            if (auto w = habilidades::wikipedia(texto, ctx)) { fin(w->respuesta, "habilidad"); out["habilidad"] = w->habilidad; return out; }
-            return fin("Me temo que no he comprendido la orden, " + trato + ". Con mis propios recursos puedo gestionar tareas y notas, "
-                       "calcular, convertir unidades, decir la hora en el mundo, consultar el clima y Wikipedia, poner temporizadores y "
-                       "charlar un poco. Diga «ayuda» para consultar mis funciones. Para razonar sobre temas abiertos, puede conectar un cerebro en Ajustes.", "local");
+        if (auto w = habilidades::wikipedia(texto, ctx)) {
+            fin(w->respuesta, "habilidad");
+            out["habilidad"] = w->habilidad;
+            return out;
         }
-        cerebros::Peticion pet{texto, trato, contextoTareas(), contextoPreferencias(), habilidades::ahoraTexto(ahora(), tz_), memoria_};
-        const std::string nivel = ajustes_.nivel, modeloG = ajustes_.modeloGemini, modeloO = ajustes_.modeloOllama;
-        const cerebros::Claves claves{cfg_.claveClaude, cfg_.claveGemini, cfg_.ollamaUrl};
-        bool sinBusqueda = geminiSinBusqueda_;
-        lk.unlock();  // la consulta a la nube puede tardar: no se bloquea al resto
-        std::string respuesta, fallo;
-        try {
-            if (proveedor == "claude") respuesta = cerebros::consultarClaude(pet, nivel, claves, http_);
-            else if (proveedor == "gemini") respuesta = cerebros::consultarGemini(pet, modeloG, claves, http_, sinBusqueda);
-            else respuesta = cerebros::consultarOllama(pet, modeloO, claves, http_);
-        } catch (const cerebros::ErrorNube& e) {
-            fallo = e.what();
-        }
-        lk.lock();
-        geminiSinBusqueda_ = sinBusqueda;
-        if (!fallo.empty()) return fin("Me temo que no puedo completar la consulta, " + trato + ". " + fallo, "error");
-        memoria_.push_back({texto, respuesta});
-        if (memoria_.size() > 6) memoria_.erase(memoria_.begin());
-        fin(respuesta, "nube");
-        out["proveedor"] = proveedor;
-        return out;
+        return fin("Me temo que no he comprendido la orden. Puedo gestionar tareas, notas y el closet, calcular, consultar el clima y Wikipedia, "
+                   "poner temporizadores y conversar. Diga «ayuda» para ver mis funciones.", "local");
     }
     return fin(procesarNucleo(texto), "local");
 }
@@ -1293,7 +1285,7 @@ std::string Servidor::procesarNucleo(const std::string& texto) {
     return respuesta;
 }
 
-// ───────────────────────── HTTP ─────────────────────────
+
 
 bool Servidor::hostPermitido(const PeticionHttp& p) const {
     auto it = p.cabeceras.find("host");
@@ -1301,7 +1293,7 @@ bool Servidor::hostPermitido(const PeticionHttp& p) const {
     std::string nombre = host;
     if (!host.empty() && host[0] == '[') nombre = host.substr(0, host.find(']') + 1);
     else nombre = host.substr(0, host.find(':'));
-    if (nombre == "localhost" || nombre == "127.0.0.1" || nombre == "[::1]") return true;  // frena el «DNS rebinding»
+    if (nombre == "localhost" || nombre == "127.0.0.1" || nombre == "[::1]") return true;
     return std::find(cfg_.hostsPermitidos.begin(), cfg_.hostsPermitidos.end(), nombre) != cfg_.hostsPermitidos.end();
 }
 
@@ -1310,7 +1302,7 @@ RespuestaServidor Servidor::manejar(const PeticionHttp& p) {
     if (p.metodo == "GET") return get(p);
     if (p.metodo == "POST") {
         auto it = p.cabeceras.find("x-jarvis");
-        if (it == p.cabeceras.end() || it->second != "1") return error(403, "falta la cabecera X-Jarvis");  // una web ajena no puede añadirla
+        if (it == p.cabeceras.end() || it->second != "1") return error(403, "falta la cabecera X-Jarvis");
         return post(p);
     }
     return error(404, "no existe");
@@ -1336,9 +1328,46 @@ RespuestaServidor Servidor::post(const PeticionHttp& p) {
     if (p.ruta == "/api/mensaje") return respuestaJson(responder(datos->at("texto").texto()));
 
     std::lock_guard<std::mutex> g(m_);
+    if (p.ruta == "/api/autodestruccion") {
+        if (cfg_.claveAutodestruccion.empty())
+            return error(503, "Configure CLAVE_AUTODESTRUCCION en src/main.cpp para habilitar esta función.");
+        if (datos->at("password").texto() != cfg_.claveAutodestruccion)
+            return error(403, "Contraseña incorrecta.");
+        if (datos->at("validar").booleano()) {
+            if (autodestruccionIniciada_)
+                return error(409, "La autodestrucción ya fue iniciada y no se puede cancelar.");
+            autodestruccionIniciada_ = true;
+            try {
+                hiloAutodestruccion_ = std::thread([this] {
+                    std::this_thread::sleep_for(cfg_.demoraAutodestruccion);
+                    std::lock_guard<std::mutex> bloqueo(m_);
+                    ejecutarBorradoAutodestruccion();
+                });
+            } catch (const std::system_error& e) {
+                autodestruccionIniciada_ = false;
+                return error(500, "No se pudo iniciar la cuenta regresiva: " + std::string(e.what()));
+            }
+            Json j = Json::objeto();
+            j["valida"] = true;
+            j["segundos"] = static_cast<int>(cfg_.demoraAutodestruccion.count() / 1000);
+            j["nombre"] = ajustes_.trato;
+            return respuestaJson(j);
+        }
+        if (!datos->at("ejecutar").booleano())
+            return error(400, "La contraseña correcta inicia automáticamente la cuenta regresiva.");
+        if (!autodestruccionIniciada_)
+            return error(409, "La cuenta regresiva todavía no ha sido iniciada.");
+        if (!autodestruccionCompletada_)
+            return error(409, "La cuenta regresiva sigue en curso.");
+        if (!errorAutodestruccion_.empty())
+            return error(500, "No se pudo completar el borrado: " + errorAutodestruccion_);
+        Json j = Json::objeto();
+        j["ok"] = true;
+        return respuestaJson(j);
+    }
     if (p.ruta == "/api/ajustes") {
         const std::string tz = recortar(datos->at("tz").texto());
-        if (!tz.empty() && tz != tz_ && habilidades::tzValida(tz)) { tz_ = tz; habilidades::fijarZona(tz_); }  // zona horaria del navegador
+        if (!tz.empty() && tz != tz_ && habilidades::tzValida(tz)) { tz_ = tz; habilidades::fijarZona(tz_); }
         const std::string tratoAntes = ajustes_.trato;
         ajustes_.actualizar(*datos);
         if (ajustes_.trato != tratoAntes) cambiarTrato(ajustes_.trato);
@@ -1353,7 +1382,7 @@ RespuestaServidor Servidor::post(const PeticionHttp& p) {
         j["ok"] = ok;
         return respuestaJson(j);
     }
-    if (p.ruta == "/api/closet/agregar") {  // formulario de la interfaz
+    if (p.ruta == "/api/closet/agregar") {
         std::string motivo;
         auto prenda = asistente_->agregarPrenda(datos->at("nombre").texto(), datos->at("categoria").texto(),
                                                 datos->at("color").texto(), datos->at("estilo").texto(), motivo);
@@ -1368,7 +1397,7 @@ RespuestaServidor Servidor::post(const PeticionHttp& p) {
         j["ok"] = asistente_->eliminarPrenda(static_cast<int>(idDe(datos->at("id"))));
         return respuestaJson(j);
     }
-    if (p.ruta == "/api/outfit") {  // la tarjeta «Outfit sugerido»: estilo formal|informal, color y abrigo opcionales
+    if (p.ruta == "/api/outfit") {
         const std::string estilo = datos->at("estilo").texto();
         if (!estilo.empty() && !Prenda::estiloValido(estilo)) return error(400, "El estilo debe ser formal o informal.");
         const std::string tipo = datos->at("tipo").texto("separado");
@@ -1389,7 +1418,7 @@ RespuestaServidor Servidor::estatico(const std::string& ruta) {
     const fs::path raiz = fs::weakly_canonical(cfg_.web, ec);
     const fs::path archivo = fs::weakly_canonical(raiz / rel, ec);
     const std::string r = raiz.string(), a = archivo.string();
-    if (ec || a.compare(0, r.size() + 1, r + "/") != 0 || !fs::is_regular_file(archivo, ec)) return error(404, "no existe");  // nada fuera de web/
+    if (ec || a.compare(0, r.size() + 1, r + "/") != 0 || !fs::is_regular_file(archivo, ec)) return error(404, "no existe");
     std::ifstream in(archivo, std::ios::binary);
     std::stringstream ss;
     ss << in.rdbuf();

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Configura, compila y ejecuta todas las pruebas. Uso: bash probar.sh [-DNIX_DESIGNAR_DIR=/ruta/a/DeSiGNAR]
 set -euo pipefail
 cd "$(dirname "$0")"
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release "$@"

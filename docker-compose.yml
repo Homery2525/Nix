@@ -9,23 +9,8 @@ services:
       TZ: ${TZ:-UTC}                              # el navegador envía su zona y la reemplaza al abrir la página
       JARVIS_TRATO: ${JARVIS_TRATO:-señor}
       JARVIS_CIUDAD: ${JARVIS_CIUDAD:-}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"       # por si prefiere un Ollama instalado fuera de Docker
     volumes:
       - nix_datos:/data                           # tareas, notas, closet y ajustes: sobreviven a reinicios y actualizaciones
 
-  # Cerebro local opcional (gratis, sin internet). Solo arranca con: docker compose --profile ia-local up -d
-  ollama:
-    image: ollama/ollama:latest
-    container_name: nix-ollama
-    profiles: ["ia-local"]
-    restart: unless-stopped
-    volumes:
-      - ollama_modelos:/root/.ollama              # los modelos descargados se conservan
-
 volumes:
   nix_datos:
-  ollama_modelos:

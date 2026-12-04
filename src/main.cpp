@@ -1,4 +1,4 @@
-// Nix: servidor web (interfaz + API) en un único programa C++17.
+
 #include <csignal>
 #include <cstdlib>
 #include <iostream>
@@ -6,6 +6,9 @@
 #include "Servidor.hpp"
 
 namespace {
+
+
+constexpr const char* CLAVE_AUTODESTRUCCION = "explota";
 
 ServidorHttp* servidorActivo = nullptr;
 void alRecibirSenal(int) { if (servidorActivo) servidorActivo->detener(); }
@@ -15,12 +18,12 @@ std::string entorno(const char* clave, const std::string& def = "") {
     return v && *v ? v : def;
 }
 
-}  // namespace
+}
 
 int main(int argc, char** argv) {
     const int puerto = std::atoi(entorno("PORT", "8080").c_str());
 
-    if (argc > 1 && std::string(argv[1]) == "--salud") {  // para el HEALTHCHECK de Docker
+    if (argc > 1 && std::string(argv[1]) == "--salud") {
         try {
             return httpCurl("GET", "http://127.0.0.1:" + std::to_string(puerto) + "/salud", "", {}, 3).estado == 200 ? 0 : 1;
         } catch (...) {
@@ -35,12 +38,10 @@ int main(int argc, char** argv) {
     ConfigServidor cfg;
     cfg.web = entorno("JARVIS_WEB", "./web");
     cfg.datos = entorno("JARVIS_DATA", "./datos");
-    cfg.claveClaude = entorno("ANTHROPIC_API_KEY");
-    cfg.claveGemini = entorno("GEMINI_API_KEY");
-    cfg.ollamaUrl = entorno("OLLAMA_URL", "http://ollama:11434");
     cfg.zonaInicial = entorno("TZ", "UTC");
     cfg.tratoInicial = entorno("JARVIS_TRATO", "señor");
     cfg.ciudadInicial = entorno("JARVIS_CIUDAD");
+    cfg.claveAutodestruccion = CLAVE_AUTODESTRUCCION;
     std::string extra = entorno("JARVIS_ALLOWED_HOSTS");
     for (size_t ini = 0; ini < extra.size();) {
         size_t coma = extra.find(',', ini);

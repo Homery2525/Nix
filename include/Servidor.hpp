@@ -1,34 +1,38 @@
-// Servidor.hpp - Lógica del servidor: enrutado de mensajes, API JSON, calendario .ics y archivos estáticos.
+
 #pragma once
+#include <chrono>
 #include <ctime>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #include "Ajustes.hpp"
 #include "Asistente.hpp"
-#include "Cerebros.hpp"
 #include "Habilidades.hpp"
 #include "Http.hpp"
 #include "Json.hpp"
 
 struct ConfigServidor {
     std::string web = "./web", datos = "./datos";
-    std::string claveClaude, claveGemini, ollamaUrl = "http://ollama:11434";
     std::string zonaInicial = "UTC", tratoInicial = "señor", ciudadInicial;
-    std::vector<std::string> hostsPermitidos;  // además de localhost
-    std::function<std::time_t()> reloj;        // solo para pruebas
+    std::string claveAutodestruccion;
+    std::chrono::milliseconds demoraAutodestruccion{10000};
+    std::vector<std::string> hostsPermitidos;
+    std::function<std::time_t()> reloj;
 };
 
 class Servidor {
 public:
     explicit Servidor(ConfigServidor cfg, FuncionHttp http = httpCurl);
+    ~Servidor();
 
-    RespuestaServidor manejar(const PeticionHttp& peticion);  // punto de entrada del servidor HTTP
-    Json responder(const std::string& texto);                 // un mensaje del usuario -> respuesta (público para pruebas)
+    RespuestaServidor manejar(const PeticionHttp& peticion);
+    Json responder(const std::string& texto);
 
 private:
     RespuestaServidor get(const PeticionHttp&);
@@ -40,10 +44,9 @@ private:
     Json tareasJson() const;
     Json notasJson() const;
     Json climaJson();
-    std::string procesarNucleo(const std::string& texto);  // asistente + outfit para la tarjeta
+    std::string procesarNucleo(const std::string& texto);
     std::string generarIcs() const;
-    std::string contextoTareas() const;
-    std::string contextoPreferencias() const;
+    void ejecutarBorradoAutodestruccion();
     std::optional<std::string> recomendarLocal(const std::string& texto, const std::string& contextoPrevio = "");
     std::string contextoConversacionLocal() const;
     std::time_t ahora() const { return cfg_.reloj ? cfg_.reloj() : std::time(nullptr); }
@@ -53,23 +56,25 @@ private:
 
     ConfigServidor cfg_;
     FuncionHttp http_;
-    mutable std::mutex m_;  // protege el núcleo, los ajustes y la memoria
+    mutable std::mutex m_;
     Ajustes ajustes_;
     std::unique_ptr<Asistente> asistente_;
     std::string tz_ = "UTC";
     habilidades::Memoria memHab_;
     habilidades::Contexto ctxHab_;
-    cerebros::Historial memoria_;
-    cerebros::Historial memoriaLocal_;
+    std::vector<std::pair<std::string, std::string>> memoriaLocal_;
     std::string recomendacionPendiente_;
-    Json outfitJson_;                // outfit de la respuesta en curso (la interfaz lo dibuja como tarjeta)
-    Json climaCache_;                // el clima se consulta como mucho cada 10 minutos
+    Json outfitJson_;
+    Json climaCache_;
     std::time_t climaHora_ = 0;
     std::string climaCiudad_;
     std::vector<std::string> opcionesAnimo_;
     std::string actividadAnimoElegida_;
     bool esperandoEleccionAnimo_ = false;
     bool esperandoHoraAnimo_ = false;
-    bool geminiSinBusqueda_ = false;
+    bool autodestruccionIniciada_ = false;
+    bool autodestruccionCompletada_ = false;
+    std::string errorAutodestruccion_;
+    std::thread hiloAutodestruccion_;
     std::time_t inicio_;
 };

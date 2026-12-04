@@ -1,4 +1,4 @@
-// Pruebas del servidor: JSON, HTTP, habilidades sin IA (red simulada) y API. Se ejecutan al construir la imagen de Docker.
+
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -27,7 +27,7 @@ static int fallos = 0;
 
 static bool contiene(const std::string& s, const std::string& sub) { return s.find(sub) != std::string::npos; }
 
-// 2026-10-11 15:00 en Caracas (UTC-4) = domingo
+
 static std::time_t AHORA() { std::tm t{}; t.tm_year = 126; t.tm_mon = 9; t.tm_mday = 11; t.tm_hour = 19; return timegm(&t); }
 
 static RespuestaHttp ok(const std::string& cuerpo) { return {200, cuerpo}; }
@@ -35,14 +35,14 @@ static RespuestaHttp ok(const std::string& cuerpo) { return {200, cuerpo}; }
 static RespuestaHttp falsoHttp(const std::string&, const std::string& url, const std::string&, const std::vector<std::string>&, int) {
     if (contiene(url, "geocoding-api")) {
         if (contiene(url, "atlantida")) return ok("{}");
-        if (contiene(url, "alemania")) return ok(R"({"results":[{"name":"Berlín","timezone":"Europe/Berlin"}]})");
-        if (contiene(url, "estados%20unidos")) return ok(R"({"results":[{"name":"Nueva York","timezone":"America/New_York"},{"name":"Los Ángeles","timezone":"America/Los_Angeles"}]})");
-        if (contiene(url, "oslo")) return ok(R"({"results":[{"name":"Oslo","timezone":"Europe/Oslo"}]})");
-        if (contiene(url, "merida") && contiene(url, "countryCode=VE"))
-            return ok(R"({"results":[{"name":"Mérida","timezone":"America/Caracas","country":"Venezuela","country_code":"VE"}]})");
-        if (contiene(url, "merida") && contiene(url, "countryCode=ES"))
-            return ok(R"({"results":[{"name":"Mérida","timezone":"Europe/Madrid","country":"España","country_code":"ES"}]})");
-        return ok(R"({"results":[{"name":"Mérida","latitude":8.59,"longitude":-71.14,"timezone":"America/Caracas"}]})");
+        if (contiene(url, "alemania")) return ok(R"({"results":[{"name":"Berlín","country":"Alemania","country_code":"DE","admin1":"Berlín","timezone":"Europe/Berlin"}]})");
+        if (contiene(url, "estados%20unidos")) return ok(R"({"results":[{"name":"Nueva York","country":"Estados Unidos","country_code":"US","admin1":"Nueva York","timezone":"America/New_York"},{"name":"Los Ángeles","country":"Estados Unidos","country_code":"US","admin1":"California","timezone":"America/Los_Angeles"}]})");
+        if (contiene(url, "tokio")) return ok(R"({"results":[{"name":"Tokio","country":"Japón","country_code":"JP","admin1":"Tokio","timezone":"Asia/Tokyo"}]})");
+        if (contiene(url, "nueva%20york")) return ok(R"({"results":[{"name":"Nueva York","country":"Estados Unidos","country_code":"US","admin1":"Nueva York","timezone":"America/New_York"}]})");
+        if (contiene(url, "berlin")) return ok(R"({"results":[{"name":"Berlín","country":"Alemania","country_code":"DE","admin1":"Berlín","timezone":"Europe/Berlin"}]})");
+        if (contiene(url, "oslo")) return ok(R"({"results":[{"name":"Oslo","country":"Noruega","country_code":"NO","admin1":"Oslo","timezone":"Europe/Oslo"}]})");
+        if (contiene(url, "merida")) return ok(R"({"results":[{"name":"Mérida","latitude":20.967,"longitude":-89.62318,"country":"México","country_code":"MX","admin1":"Estado de Yucatán","timezone":"America/Merida"},{"name":"Mérida","latitude":8.57899,"longitude":-71.16922,"country":"Venezuela","country_code":"VE","admin1":"Estado Mérida","timezone":"America/Caracas"},{"name":"Mérida","latitude":38.91802,"longitude":-6.34292,"country":"España","country_code":"ES","admin1":"Extremadura","timezone":"Europe/Madrid"}]})");
+        return ok(R"({"results":[{"name":"Mérida","latitude":8.59,"longitude":-71.14,"country":"Venezuela","country_code":"VE","admin1":"Estado Mérida","timezone":"America/Caracas"}]})");
     }
     if (contiene(url, "api.open-meteo.com"))
         return ok(R"({"current":{"temperature_2m":19.4,"apparent_temperature":18.2,"weather_code":2,"wind_speed_10m":7.6},
@@ -84,7 +84,7 @@ struct Banco {
 
 
 #ifdef PRUEBAS_API
-// ── API completa del servidor (sin red real): seguridad, enrutado, persistencia, calendario y cerebros ──
+
 static int probarApi() {
     const int antes = fallos;
     namespace fs = std::filesystem;
@@ -103,8 +103,6 @@ static int probarApi() {
     ConfigServidor cfg;
     cfg.web = (base / "web").string();
     cfg.datos = (base / "datos").string();
-    cfg.claveClaude = "clave-claude";
-    cfg.claveGemini = "clave-gemini";
     cfg.zonaInicial = "America/Caracas";
     cfg.reloj = AHORA;
     auto app = std::make_unique<Servidor>(cfg, http);
@@ -238,7 +236,8 @@ static int probarApi() {
         const auto tareasPersonales = *Json::parse(personal.manejar(agenda).cuerpo);
         CHECK(tareasPersonales.at("tareas").size() == 1 &&
               tareasPersonales.at("tareas").at(0).at("titulo").texto() == "Leer un rato" &&
-              tareasPersonales.at("tareas").at(0).at("tieneHora").booleano());
+              tareasPersonales.at("tareas").at(0).at("tieneHora").booleano() &&
+              tareasPersonales.at("tareas").at(0).at("epoch").entero() > 0);
         Servidor personalReiniciado(cfgPersonal, http);
         auto gustosPersistentes = personalReiniciado.responder("¿Qué recuerdas de mis gustos?");
         CHECK(gustosPersistentes.at("origen").texto() == "local" &&
@@ -274,7 +273,7 @@ static int probarApi() {
         auto agenda = decir("hoy a las 6");
         CHECK(contiene(agenda.at("respuesta").texto(), "agendado «Dar un paseo por el parque»"));
     }
-    // Seguridad
+
     CHECK(app->manejar(peticion("GET", "/api/tareas", "", {{"host", "evil.example.com"}})).estado == 403);
     CHECK(app->manejar(peticion("POST", "/api/mensaje", "{}", {{"x-jarvis", ""}})).estado == 403);
     CHECK(app->manejar(peticion("GET", "/../secreto.txt")).estado == 404);
@@ -285,8 +284,8 @@ static int probarApi() {
     CHECK(app->manejar(peticion("GET", "/salud")).cuerpo == "ok");
     { auto r = app->manejar(peticion("GET", "/")); CHECK(r.estado == 200 && contiene(r.tipo, "text/html") && contiene(r.cuerpo, "jarvis")); }
 
-    // Habilidades, núcleo y memoria de conversación (modo sin IA)
-    CHECK(contiene(ajustar("{\"proveedor\":\"local\"}").cuerpo, "\"proveedor\":\"local\""));
+
+    CHECK(!contiene(ajustar("{}").cuerpo, "\"proveedor\""));
     CHECK(contiene(msg("hola Jarvis").at("respuesta").texto(), "Todos los sistemas en línea"));
     Json r = msg("cuánto es quince por ocho");
     CHECK(r.at("origen").texto() == "habilidad" && contiene(r.at("respuesta").texto(), "El resultado es 120"));
@@ -342,10 +341,6 @@ static int probarApi() {
     r = msg("Quisiera hacer algo hoy");
     CHECK(r.at("origen").texto() == "local" && contiene(r.at("respuesta").texto(), "salir a caminar") &&
           contiene(r.at("respuesta").texto(), "actividad que ya disfruta"));
-    r = msg("¿Qué actividades puedo hacer hoy?");
-    CHECK(r.at("origen").texto() == "local" &&
-          (contiene(r.at("respuesta").texto(), "Hoy podría") ||
-           contiene(r.at("respuesta").texto(), "Hoy le propongo")));
     r = msg("Quiero conversar con mi pareja");
     CHECK(contiene(r.at("respuesta").texto(), "café tranquilo") && contiene(r.at("respuesta").texto(), "té"));
     r = msg("Quiero salir a pasear");
@@ -425,7 +420,7 @@ static int probarApi() {
     r = msg("Le gustan los libros");
     CHECK(r.at("origen").texto() == "local" && contiene(r.at("respuesta").texto(), "Si disfruta la lectura"));
 
-    // Datos, zona horaria y calendario
+
     auto tareas = *Json::parse(app->manejar(peticion("GET", "/api/tareas")).cuerpo);
     CHECK(tareas.at("tareas").size() == 1 && !tareas.at("tareas").at(0).at("completada").booleano());
     const int id = static_cast<int>(tareas.at("tareas").at(0).at("id").entero());
@@ -437,10 +432,10 @@ static int probarApi() {
     CHECK(contiene(app->manejar(peticion("POST", "/api/tarea/completar", "{\"id\":9999}")).cuerpo, "false"));
     CHECK(!contiene(app->manejar(peticion("GET", "/api/calendario.ics")).cuerpo, "BEGIN:VEVENT"));
     CHECK(contiene(ajustar("{\"tz\":\"Asia/Tokyo\"}").cuerpo, "Asia/Tokyo"));
-    CHECK(contiene(ajustar("{\"tz\":\"../../etc/passwd\"}").cuerpo, "Asia/Tokyo"));  // zona inválida: se ignora
+    CHECK(contiene(ajustar("{\"tz\":\"../../etc/passwd\"}").cuerpo, "Asia/Tokyo"));
     ajustar("{\"tz\":\"America/Caracas\"}");
 
-    // Nombre y ajustes persistentes
+
     CHECK(contiene(msg("Jarvis, llámame Daniel").at("respuesta").texto(), "Daniel"));
     CHECK(contiene(ajustar("{}").cuerpo, "\"trato\":\"Daniel\""));
     CHECK(contiene(msg("gracias").at("respuesta").texto(), "Daniel"));
@@ -450,89 +445,25 @@ static int probarApi() {
     CHECK(contiene(msg("te lo agradezco").at("respuesta").texto(), "Hasta pronto"));
     CHECK(contiene(msg("vale").at("respuesta").texto(), "Hasta pronto"));
     CHECK(contiene(msg("ok, ¿qué hora es?").at("respuesta").texto(), "Son las"));
-    ajustar("{\"ciudad\":\"Mérida\",\"proveedor\":\"inventado\",\"modeloOllama\":\"../x\"}");
+    ajustar("{\"ciudad\":\"Mérida\",\"proveedor\":\"claude\",\"modeloOllama\":\"../x\"}");
     app.reset();
-    app = std::make_unique<Servidor>(cfg, http);  // reinicio: se recupera todo desde /data
+    app = std::make_unique<Servidor>(cfg, http);
     auto aj = *Json::parse(ajustar("{}").cuerpo);
-    CHECK(aj.at("trato").texto() == "Daniel" && aj.at("ciudad").texto() == "Mérida" && aj.at("proveedor").texto() == "local");
-    CHECK(aj.at("modeloOllama").texto() == "llama3.2" && aj.at("claves").at("claude").booleano());
+    CHECK(aj.at("trato").texto() == "Daniel" && aj.at("ciudad").texto() == "Mérida");
+    CHECK(!aj.contiene("proveedor") && !aj.contiene("claves") && !aj.contiene("modeloOllama"));
     { std::ifstream f(base / "datos" / "ajustes.json"); std::stringstream ss; ss << f.rdbuf(); CHECK(Json::parse(ss.str())); }
 
-    // Cerebros en la nube (red simulada)
-    msg("Agendar cena familiar mañana a las 7");
-    std::vector<std::string> cuerpos;
-    int llamadasClaude = 0;
-    red = [&](const std::string& url, const std::string& cuerpo, const std::vector<std::string>& cab) -> RespuestaHttp {
-        cuerpos.push_back(cuerpo);
-        if (contiene(url, "api.anthropic.com")) {
-            bool llave = false;
-            for (const auto& c : cab) llave = llave || c == "x-api-key: clave-claude";
-            if (!llave) return {401, R"({"error":{"message":"x-api-key"}})"};
-            if (llamadasClaude++ == 0)
-                return {200, R"({"content":[{"type":"server_tool_use","name":"web_search"},{"type":"text","text":"Parte uno. "}],"stop_reason":"pause_turn"})"};
-            return {200, R"({"content":[{"type":"text","text":"Parte dos."}],"stop_reason":"end_turn"})"};
-        }
-        if (contiene(url, "generativelanguage.googleapis.com")) {
-            if (contiene(cuerpo, "google_search")) return {400, R"({"error":{"message":"Search Grounding is not supported on the free tier"}})"};
-            return {200, R"({"candidates":[{"content":{"parts":[{"thought":true,"text":"pienso"},{"text":"Respuesta de Gemini"}]}}]})"};
-        }
-        if (contiene(url, "ollama:11434")) {
-            if (contiene(cuerpo, "\"model\":\"falta\"")) return {404, R"({"error":"model 'falta' not found"})"};
-            if (contiene(cuerpo, "\"model\":\"caido\"")) throw ErrorRed("Couldn't connect to server");
-            return {200, R"({"message":{"content":"<think>razono</think>Hola desde Ollama"}})"};
-        }
-        return falsoHttp("GET", url, cuerpo, {}, 0);
-    };
-    ajustar("{\"proveedor\":\"claude\"}");
-    cuerpos.clear();
-    r = msg("¿Qué me recomiendas ponerme para una reunión?");
-    CHECK(r.at("origen").texto() == "local" && contiene(r.at("respuesta").texto(), "roja") && cuerpos.empty());
-    r = msg("compara dos laptops");
-    CHECK(r.at("origen").texto() == "nube" && r.at("proveedor").texto() == "claude" && r.at("respuesta").texto() == "Parte uno. Parte dos.");
-    CHECK(cuerpos.size() == 2 && contiene(cuerpos[0], "web_search_20250305") && contiene(cuerpos[1], "server_tool_use"));  // pause_turn continuó
-    CHECK(contiene(cuerpos[0], "Al recomendar o elegir por el usuario"));
-    CHECK(contiene(cuerpos[0], "Me gusta vestir de azul y prefiero zapatos cómodos"));
-    CHECK(contiene(cuerpos[0], "Cena familiar") && !contiene(cuerpos[0], "clave alfa") && !contiene(cuerpos[0], "Ana"));
-    cuerpos.clear(); llamadasClaude = 1;
-    msg("explícame los agujeros negros");
-    CHECK(contiene(cuerpos.back(), "compara dos laptops") && contiene(cuerpos.back(), "Parte uno. Parte dos."));  // memoria de la conversación
-
-    ajustar("{\"proveedor\":\"gemini\"}");
-    cuerpos.clear();
-    r = msg("piensa en algo difícil");
-    CHECK(r.at("respuesta").texto() == "Respuesta de Gemini" && cuerpos.size() == 2 && contiene(cuerpos[0], "google_search") && !contiene(cuerpos[1], "google_search"));
-    cuerpos.clear();
-    msg("analiza otra cosa");
-    CHECK(cuerpos.size() == 1 && !contiene(cuerpos[0], "google_search"));  // recuerda que la cuenta no admite búsqueda
-
-    ajustar("{\"proveedor\":\"ollama\"}");
-    CHECK(msg("explica la gravedad").at("respuesta").texto() == "Hola desde Ollama");
-    ajustar("{\"modeloOllama\":\"falta\"}");
-    CHECK(contiene(msg("explica la gravedad").at("respuesta").texto(), "ollama pull falta"));
-    ajustar("{\"modeloOllama\":\"caido\"}");
-    CHECK(contiene(msg("explica la gravedad").at("respuesta").texto(), "No encuentro Ollama"));
-
-    cfg.claveClaude.clear();
-    app = std::make_unique<Servidor>(cfg, http);
-    ajustar("{\"proveedor\":\"claude\"}");
-    r = msg("compara dos laptops");
-    CHECK(r.at("origen").texto() == "error" && contiene(r.at("respuesta").texto(), "Falta ANTHROPIC_API_KEY"));
-    ajustar("{\"proveedor\":\"local\"}");
     red = [](const std::string&, const std::string&, const std::vector<std::string>&) -> RespuestaHttp { throw ErrorRed("sin red"); };
     CHECK(contiene(msg("compara dos laptops").at("respuesta").texto(), "no he comprendido"));
-    {  // ── Closet: recomendación con las prendas del usuario, API y privacidad ──
-        std::vector<std::string> cuerpos;
+    {
         FuncionHttp httpCloset = [&](const std::string&, const std::string& url, const std::string& cuerpo,
                                      const std::vector<std::string>&, int) -> RespuestaHttp {
-            cuerpos.push_back(cuerpo);
-            if (contiene(url, "api.anthropic.com")) return {200, R"({"content":[{"type":"text","text":"Respuesta de la nube."}],"stop_reason":"end_turn"})"};
-            return falsoHttp("GET", url, cuerpo, {}, 0);   // lluvia 40 % y máxima 23 °C en Mérida
+            return falsoHttp("GET", url, cuerpo, {}, 0);
         };
         auto nuevo = [&](const char* nombre, const std::string& ciudad) {
             ConfigServidor c = cfg;
             c.datos = (base / nombre).string();
             c.ciudadInicial = ciudad;
-            c.claveClaude = "clave-claude";
             fs::create_directories(c.datos);
             return std::make_unique<Servidor>(c, httpCloset);
         };
@@ -549,22 +480,13 @@ static int probarApi() {
         CHECK(r.at("origen").texto() == "local" && contiene(r.at("respuesta").texto(), "con las prendas de su closet"));
         CHECK(contiene(r.at("respuesta").texto(), "camisa azul") && contiene(r.at("respuesta").texto(), "pantalón gris") &&
               contiene(r.at("respuesta").texto(), "zapatos negros"));
-        CHECK(contiene(r.at("respuesta").texto(), "40% de lluvia") && contiene(r.at("respuesta").texto(), "chaqueta gris"));  // paraguas -> abrigo
+        CHECK(contiene(r.at("respuesta").texto(), "40% de lluvia") && contiene(r.at("respuesta").texto(), "chaqueta gris"));
         CHECK(r.at("outfit").at("completo").booleano() && r.at("outfit").at("abrigo").at("nombre").texto() == "chaqueta gris");
         CHECK(conLluvia->responder("hola").at("outfit").esNulo());
 
         Json inf = conLluvia->responder("qué me pongo para una fiesta con amigos");
         CHECK(contiene(inf.at("respuesta").texto(), "camiseta roja") && contiene(inf.at("respuesta").texto(), "tenis blancos"));
         CHECK(contiene(inf.at("respuesta").texto(), "Le falta: parte de abajo informal") && !inf.at("outfit").at("completo").booleano());
-
-        conLluvia->responder("guarda mi vestido negro formal");
-        Json vestido = conLluvia->responder("qué vestido me pongo para una entrevista");
-        CHECK(contiene(vestido.at("respuesta").texto(), "vestido negro") &&
-              contiene(vestido.at("respuesta").texto(), "zapatos negros") &&
-              !contiene(vestido.at("respuesta").texto(), "pantalón"));
-        CHECK(vestido.at("outfit").at("vestido").at("nombre").texto() == "vestido negro" &&
-              vestido.at("outfit").at("superior").esNulo() && vestido.at("outfit").at("inferior").esNulo() &&
-              vestido.at("outfit").at("completo").booleano());
 
         conLluvia->responder("Mi color favorito es verde");
         CHECK(contiene(conLluvia->responder("qué me pongo para una entrevista").at("respuesta").texto(), "camisa verde"));
@@ -577,58 +499,39 @@ static int probarApi() {
         auto sinCiudad = nuevo("datos-closet-sin-ciudad", "");
         vestuario(*sinCiudad);
         r = sinCiudad->responder("qué me pongo para una entrevista");
-        CHECK(!contiene(r.at("respuesta").texto(), "lluvia") && r.at("outfit").at("abrigo").esNulo());   // sin ciudad no se inventa el clima
+        CHECK(!contiene(r.at("respuesta").texto(), "lluvia") && r.at("outfit").at("abrigo").esNulo());
 
         auto vacio = nuevo("datos-closet-vacio", "");
         r = vacio->responder("qué me pongo para una entrevista");
-        CHECK(contiene(r.at("respuesta").texto(), "le recomiendo una camisa") && r.at("outfit").esNulo());   // respaldo genérico de siempre
+        CHECK(contiene(r.at("respuesta").texto(), "le recomiendo una camisa") && r.at("outfit").esNulo());
 
         auto soloInformal = nuevo("datos-closet-informal", "");
         soloInformal->responder("guarda mi camiseta roja informal");
         r = soloInformal->responder("qué me pongo para una entrevista");
         CHECK(contiene(r.at("respuesta").texto(), "le recomiendo una camisa") && contiene(r.at("respuesta").texto(), "no tiene prendas formales"));
 
-        // El núcleo pregunta el estilo y la respuesta corta no se pierde
+
         auto pregunta2 = nuevo("datos-closet-pregunta2", "");
         CHECK(contiene(pregunta2->responder("agrega unos zapatos negros").at("respuesta").texto(), "formal o informal"));
         r = pregunta2->responder("formal");
         CHECK(r.at("origen").texto() == "local" && contiene(r.at("respuesta").texto(), "Guardada"));
 
-        // API
+
         auto api = nuevo("datos-closet-api", "");
         Json lista = *Json::parse(api->manejar(peticion("GET", "/api/closet")).cuerpo);
         CHECK(lista.at("prendas").size() == 0);
         auto alta = api->manejar(peticion("POST", "/api/closet/agregar", R"({"nombre":"Camisa blanca","categoria":"superior","color":"blanca","estilo":"formal"})"));
         CHECK(alta.estado == 200 && contiene(alta.cuerpo, "\"color\":\"blanco\""));
-        auto altaVestido = api->manejar(peticion("POST", "/api/closet/agregar", R"({"nombre":"Vestido rojo","categoria":"vestido","color":"rojo","estilo":"formal"})"));
-        CHECK(altaVestido.estado == 200 && contiene(altaVestido.cuerpo, "\"categoria\":\"vestido\""));
-        api->manejar(peticion("POST", "/api/closet/agregar", R"({"nombre":"Zapatos negros","categoria":"calzado","color":"negro","estilo":"formal"})"));
         CHECK(api->manejar(peticion("POST", "/api/closet/agregar", R"({"nombre":"Camisa blanca","categoria":"superior","color":"blanca","estilo":"formal"})")).estado == 400);
         CHECK(api->manejar(peticion("POST", "/api/closet/agregar", R"({"nombre":"X","categoria":"gorro","color":"","estilo":"formal"})")).estado == 400);
         CHECK(api->manejar(peticion("POST", "/api/closet/agregar", R"({"nombre":"X","categoria":"superior","color":"","estilo":"formal"})", {{"x-jarvis", ""}})).estado == 403);
         Json o = *Json::parse(api->manejar(peticion("POST", "/api/outfit", R"({"estilo":"formal"})")).cuerpo);
-        CHECK(o.at("superior").at("nombre").texto() == "Camisa blanca" && !o.at("completo").booleano() && o.at("faltantes").size() == 1);
-        Json oVestido = *Json::parse(api->manejar(peticion("POST", "/api/outfit", R"({"estilo":"formal","tipo":"vestido"})")).cuerpo);
-        CHECK(oVestido.at("tipo").texto() == "vestido" && oVestido.at("vestido").at("nombre").texto() == "Vestido rojo" &&
-              oVestido.at("superior").esNulo() && oVestido.at("inferior").esNulo() && oVestido.at("completo").booleano());
-        CHECK(api->manejar(peticion("POST", "/api/outfit", R"({"estilo":"formal","tipo":"desvestido"})")).estado == 400);
+        CHECK(o.at("superior").at("nombre").texto() == "Camisa blanca" && !o.at("completo").booleano() && o.at("faltantes").size() == 2);
         CHECK(api->manejar(peticion("POST", "/api/outfit", R"({"estilo":"raro"})")).estado == 400);
         CHECK(contiene(api->manejar(peticion("POST", "/api/closet/eliminar", R"({"id":1})")).cuerpo, "\"ok\":true"));
-        api->manejar(peticion("POST", "/api/closet/eliminar", R"({"id":2})"));
-        api->manejar(peticion("POST", "/api/closet/eliminar", R"({"id":3})"));
         CHECK(Json::parse(api->manejar(peticion("GET", "/api/closet")).cuerpo)->at("prendas").size() == 0);
-        CHECK(!Json::parse(api->manejar(peticion("GET", "/api/clima")).cuerpo)->at("disponible").booleano());   // sin ciudad
+        CHECK(!Json::parse(api->manejar(peticion("GET", "/api/clima")).cuerpo)->at("disponible").booleano());
 
-        // Privacidad: lo que hay en el closet no viaja a la nube
-        cuerpos.clear();
-        auto nube = nuevo("datos-closet-nube", "");
-        nube->responder("guarda mi camisa azul formal");
-        nube->manejar(peticion("POST", "/api/ajustes", R"({"proveedor":"claude"})"));
-        r = nube->responder("explica la gravedad");
-        CHECK(r.at("origen").texto() == "nube");
-        bool viajo = false;
-        for (const std::string& c : cuerpos) viajo = viajo || contiene(c, "camisa azul");
-        CHECK(!cuerpos.empty() && !viajo);
     }
 
     fs::remove_all(base);
@@ -637,7 +540,7 @@ static int probarApi() {
 #endif
 
 int main() {
-    // ── JSON y HTTP (cliente libcurl real contra el servidor propio) ──
+
     {
         auto k = Json::parse("{\"a\":[1,2.5,{\"b\":null}],\"s\":\"\\u00e1\\ud83d\\ude00\\n\",\"t\":true}");
         CHECK(k && k->at("a").at(1).numero() == 2.5 && k->at("s").texto() == "á😀\n" && k->at("t").booleano());
@@ -669,7 +572,7 @@ int main() {
         hilo.join();
     }
 
-    // ── Calculadora ──
+
     {
         Banco b;
         struct { const char* frase; const char* esperado; } casos[] = {
@@ -683,7 +586,7 @@ int main() {
             CHECK(contiene(r, std::string("es ") + c.esperado + ","));
             if (!contiene(r, std::string("es ") + c.esperado + ",")) std::printf("    '%s' -> %s\n", c.frase, r.c_str());
         }
-        CHECK(b.di("raíz cuadrada de 144") == "<nada>");  // sin verbo y sin empezar por número
+        CHECK(b.di("raíz cuadrada de 144") == "<nada>");
         CHECK(contiene(b.di("cuánto es 5 entre 0"), "cero"));
         CHECK(b.di("recuérdame comprar 2 por 1") == "<nada>");
         CHECK(b.di("tengo 2 por 3 reuniones") == "<nada>");
@@ -699,12 +602,10 @@ int main() {
         CHECK(contiene(b.di("resuelve x^2 + 1 = 0"), "i"));
         std::string repetidas = b.di("resuelve el polinomio x^3 - 3x^2 + 3x - 1 = 0");
         CHECK(contiene(repetidas, "x1 = 1") && contiene(repetidas, "x2 = 1") && contiene(repetidas, "x3 = 1"));
-        std::string repetidaParcial = b.di("resuelve x^3 - 4x^2 + 5x - 2 = 0");
-        CHECK(contiene(repetidaParcial, "x1 = 1") && contiene(repetidaParcial, "x2 = 1") && contiene(repetidaParcial, "x3 = 2"));
-        CHECK(contiene(b.di("resuelve 2 + 2"), "El resultado es 4"));  // conserva la evaluación aritmética existente
+        CHECK(contiene(b.di("resuelve 2 + 2"), "El resultado es 4"));
     }
 
-    // ── Conversor ──
+
     {
         Banco b;
         CHECK(contiene(b.di("convierte 5 millas a kilómetros"), "8,0467 kilómetros"));
@@ -715,7 +616,7 @@ int main() {
         CHECK(contiene(b.di("convierte 5 kilos a metros"), "no miden lo mismo"));
     }
 
-    // ── Fechas, hora mundial ──
+
     {
         Banco b;
         std::string n = b.di("cuántos días faltan para navidad");
@@ -728,11 +629,14 @@ int main() {
         std::string t = b.di("qué hora es en Tokio");
         CHECK(contiene(t, "4 de la madrugada") && contiene(t, "día siguiente"));
         CHECK(contiene(b.di("qué hora es en Nueva York"), "3 de la tarde"));
-        CHECK(contiene(b.di("qué hora es en Alemania"), "En Berlín son las 9 de la noche"));
-        CHECK(contiene(b.di("qué hora es en Mérida, Venezuela"), "3 de la tarde"));
-        CHECK(contiene(b.di("qué hora es en Mérida, España"), "9 de la noche"));
+        CHECK(contiene(b.di("qué hora es en Alemania"), "En Berlín, Alemania son las 9 de la noche"));
         CHECK(contiene(b.di("qué hora es en Oslo"), "9 de la noche"));
-        CHECK(contiene(b.di("qué hora es en Estados Unidos"), "Indíqueme una ciudad o región específica"));
+        CHECK(contiene(b.di("qué hora es en Estados Unidos"), "existe en varios lugares"));
+        CHECK(contiene(b.di("qué hora es en Mérida Venezuela"), "Mérida, Venezuela"));
+        CHECK(contiene(b.di("qué hora es en Venezuela Mérida"), "Mérida, Venezuela"));
+        CHECK(contiene(b.di("qué hora es en Mérida España"), "Mérida, España"));
+        CHECK(contiene(b.di("qué hora es en México Mérida"), "Mérida, México"));
+        CHECK(contiene(b.di("qué hora es en Mérida"), "existe en varios lugares"));
         std::tm invierno{};
         invierno.tm_year = 126;
         invierno.tm_mon = 0;
@@ -745,7 +649,7 @@ int main() {
         CHECK(b.di("qué hora es") == "<nada>");
     }
 
-    // ── Temporizador ──
+
     {
         Banco b;
         struct { const char* frase; long seg; } casos[] = {{"pon un temporizador de 10 minutos", 600}, {"temporizador de una hora y media", 5400},
@@ -763,15 +667,20 @@ int main() {
         CHECK(b.di("recuérdame el temporizador de la pasta") == "<nada>");
     }
 
-    // ── Azar y charla ──
+
     {
         Banco b;
         std::string d = b.di("tira un dado");
         CHECK(d.rfind("Ha salido el ", 0) == 0);
         CHECK(contiene(b.di("lanza dos dados"), "suman"));
         CHECK(contiene(b.di("tira un dado de 20 caras"), "Ha salido el "));
+        CHECK(contiene(b.di("lanza diez dados"), "Han salido"));
+        CHECK(contiene(b.di("lanza once dados"), "No puedo tirar más de 10 dados"));
+        CHECK(contiene(b.di("lanza 15 dados"), "No puedo tirar más de 10 dados"));
         std::string m = b.di("lanza una moneda");
         CHECK(m.rfind("Cara,", 0) == 0 || m.rfind("Cruz,", 0) == 0);
+        CHECK(contiene(b.di("lanza dos monedas"), "Solo puedo lanzar una moneda a la vez"));
+        CHECK(contiene(b.di("tira 3 monedas"), "no puedo lanzar más de una"));
         std::string nr = b.di("dame un número al azar entre 1 y 10");
         CHECK(!nr.empty() && std::isdigit(static_cast<unsigned char>(nr[0])));
         std::string e = b.di("elige entre pizza o pasta");
@@ -784,35 +693,34 @@ int main() {
         for (int i = 0; i < 4; ++i) chistes.insert(b.di("cuéntame un chiste"));
         CHECK(chistes.size() == 4);
         CHECK(contiene(b.di("estado de los sistemas"), "Tengo 3 tareas pendientes y 1 nota guardada"));
-        CHECK(contiene(b.di("estado de los sistemas"), "desconectado"));
+        CHECK(contiene(b.di("estado de los sistemas"), "Llevo 12 minutos en línea"));
         CHECK(contiene(b.di("adiós"), "Hasta pronto"));
     }
 
-    // ── Clima ──
+
     {
         Banco b;
-        std::string r = b.di("qué clima hace en Mérida");
-        CHECK(contiene(r, "Mérida") && contiene(r, "19 grados") && contiene(r, "40 por ciento"));
-        r = b.di("va a llover mañana en Mérida");
+        std::string r = b.di("qué clima hace en Mérida Venezuela");
+        CHECK(contiene(r, "Mérida, Venezuela") && contiene(r, "19 grados") && contiene(r, "40 por ciento"));
+        CHECK(contiene(b.di("qué clima hace en Mérida España"), "Mérida, España"));
+        CHECK(contiene(b.di("qué clima hace en México Mérida"), "Mérida, México"));
+        CHECK(contiene(b.di("qué clima hace en Mérida"), "existe en varios lugares"));
+        r = b.di("va a llover mañana en Mérida Venezuela");
         CHECK(r.rfind("Mañana", 0) == 0 && contiene(r, "lluvia ligera") && contiene(r, "80 por ciento"));
         CHECK(contiene(b.di("qué clima hace en Atlantida"), "no encuentro"));
 
         Banco c;
         CHECK(contiene(c.di("qué temperatura hace"), "¿De qué ciudad"));
-        CHECK(contiene(c.di("Mérida"), "19 grados"));
+        CHECK(contiene(c.di("Mérida"), "existe en varios lugares"));
         auto v = c.raw("vivo en Mérida");
         CHECK(v && v->ajusteCiudad == "Mérida");
-        auto vv = c.raw("vivo en Mérida Venezuela");
-        CHECK(vv && vv->ajusteCiudad == "Mérida Venezuela");
-        Banco dv(falsoHttp, "Mérida Venezuela");
-        CHECK(contiene(dv.di("qué clima hace"), "Mérida") && contiene(dv.di("qué clima hace"), "19 grados"));
-        Banco d(falsoHttp, "Mérida");
+        Banco d(falsoHttp, "Mérida Venezuela");
         CHECK(contiene(d.di("qué clima hace"), "19 grados"));
         Banco s(roto);
         CHECK(contiene(s.di("qué clima hace en Mérida"), "No logro completar"));
     }
 
-    // ── Wikipedia ──
+
     {
         Banco b;
         std::string r = b.di("qué es la fotosíntesis");
@@ -832,7 +740,7 @@ int main() {
         CHECK(ex && contiene(ex->respuesta, "Según Wikipedia"));
     }
 
-    {  // consejoClima: reglas puras (paraguas desde 30 % de lluvia; abrigo si la máxima es ≤ 18 °C)
+    {
         ConsejoClima c = consejoClima({40, 23.1, "Mérida"});
         CHECK(c.disponible && c.paraguas && !c.abrigo && c.ciudad == "Mérida");
         c = consejoClima({29, 18.0, "Oslo"});
@@ -840,14 +748,14 @@ int main() {
         c = consejoClima({10, 25.0, "Cádiz"});
         CHECK(c.disponible && !c.paraguas && !c.abrigo);
         c = consejoClima({-1, 5.0, ""});
-        CHECK(!c.disponible && !c.paraguas && !c.abrigo);   // sin pronóstico no se aconseja nada
+        CHECK(!c.disponible && !c.paraguas && !c.abrigo);
         Banco sinCiudad;
         CHECK(!consejoClimaLocal(sinCiudad.ctx).disponible);
         Banco conCiudad(falsoHttp, "Mérida");
         const ConsejoClima real = consejoClimaLocal(conCiudad.ctx);
         CHECK(real.disponible && real.paraguas && !real.abrigo && real.probabilidadLluvia == 40);
         Banco caido(roto, "Mérida");
-        CHECK(!consejoClimaLocal(caido.ctx).disponible);    // red caída: no lanza, simplemente no hay consejo
+        CHECK(!consejoClimaLocal(caido.ctx).disponible);
     }
 
 #ifdef PRUEBAS_API

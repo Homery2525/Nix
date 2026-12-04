@@ -1,4 +1,4 @@
-// ClosetApi.hpp - Conversión del closet y de los outfits a JSON para la API y la interfaz.
+
 #pragma once
 #include <vector>
 
@@ -6,6 +6,6 @@
 #include "Modelos.hpp"
 #include "Outfit.hpp"
 
-Json prendaJson(const Prenda& p);                          // {id, nombre, categoria, color, estilo}
-Json closetJson(const std::vector<Prenda>& prendas);       // {"prendas":[...]}
-Json outfitJson(const Outfit& o);                          // incluye vestido y tipo (vestido|separado)
+Json prendaJson(const Prenda& p);
+Json closetJson(const std::vector<Prenda>& prendas);
+Json outfitJson(const Outfit& o);

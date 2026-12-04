@@ -4,8 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nix</title>
+<script>
+  try {
+    if (sessionStorage.getItem("nixReinicioVisual") === "si") {
+      document.documentElement.classList.add("reinicio-visual");
+      sessionStorage.removeItem("nixReinicioVisual");
+    }
+  } catch (e) {}
+</script>
 <style>
-  :root {  /* tema dorado (como el holograma de la referencia) */
+  :root {
     --rgb: 255, 182, 74; --fondo: #070401; --brillo-fondo: #2a1a06; --cian: #ffb64a;
     --cian-suave: rgba(var(--rgb), .6); --cian-tenue: rgba(var(--rgb), .14);
     --blanco: #fff1d6; --alerta: #ff7a45; --borde: rgba(var(--rgb), .3);
@@ -44,7 +52,7 @@
     background: radial-gradient(ellipse at 50% 30%, var(--brillo-fondo) 0%, var(--fondo) 62%) fixed;
     color: var(--blanco); font: 15px/1.5 "Helvetica Neue", "SF Pro Text", system-ui, sans-serif; overflow: hidden;
   }
-  body::before { /* retícula holográfica muy tenue */
+  body::before {
     content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .5;
     background-image: linear-gradient(var(--cian-tenue) 1px, transparent 1px), linear-gradient(90deg, var(--cian-tenue) 1px, transparent 1px);
     background-size: 56px 56px; mask-image: radial-gradient(circle at 50% 40%, #000 0%, transparent 70%);
@@ -68,7 +76,9 @@
   #hud { display: flex; flex-direction: column; align-items: center; }
   #lienzo { display: block; max-width: 100%; }
   #parcial { min-height: 22px; font-style: italic; color: var(--cian-suave); text-align: center; }
-  #temporizadores { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-start; min-height: 0; }
+  #temporizadores { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; min-height: 0; }
+  aside #temporizadores { justify-content: flex-start; padding: 2px 0; }
+  aside #clima { align-self: flex-start; }
   .chip { border: 1px solid var(--borde); border-radius: 999px; padding: 1px 11px; font: 12px ui-monospace, Menlo, monospace;
           color: var(--cian); background: var(--cian-tenue); }
   #chat { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 2px; min-height: 0; }
@@ -99,13 +109,56 @@
   label { display: block; margin: 12px 0 4px; font-size: 12px; letter-spacing: .12em; color: var(--cian-suave); text-transform: uppercase; }
   .nota { font-size: 12px; color: var(--cian-suave); margin-top: 4px; }
   .fila { display: flex; gap: 8px; }
+  #autodestruccion h2 { color: #ff765e; }
+  #autodestruccionError { min-height: 1.5em; color: #ff9a79; }
+  #secuenciaDestruccion[hidden] { display: none; }
+  #secuenciaDestruccion { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; overflow: hidden;
+    background: radial-gradient(circle, #351006 0, #100401 48%, #020101 100%); color: #fff3e8; }
+  #secuenciaDestruccion::before, #secuenciaDestruccion::after { content: ""; position: absolute; width: min(80vw, 80vh);
+    aspect-ratio: 1; border-radius: 50%; opacity: 0; background: radial-gradient(circle, #fff8cc 0 2%, #ffb13b 5%, #f23d16 16%, #441005 42%, transparent 70%); }
+  #secuenciaDestruccion.activa::before { animation: expansion 10s ease-in forwards; }
+  #secuenciaDestruccion.activa::after { animation: expansion 10s ease-in .1s forwards; filter: blur(26px); }
+  #secuenciaDestruccion.detonando { animation: flash .9s ease-out forwards; }
+  #secuenciaDestruccion.detonando::before { animation: detonacion .9s ease-out forwards; }
+  #secuenciaDestruccion.detonando::after { animation: detonacion .9s ease-out .05s forwards; }
+  #secuenciaDestruccion.finalizada { background: #000; }
+  #secuenciaDestruccion.finalizada::before, #secuenciaDestruccion.finalizada::after { display: none; }
+  #secuenciaDestruccion.finalizada .cuentaDestruccion { display: none; }
+  #reiniciarSistemas { position: relative; z-index: 1; }
+  .cuentaDestruccion { position: relative; z-index: 1; text-align: center; text-shadow: 0 0 24px #ff5b24; }
+  .cuentaDestruccion strong { display: block; font: 200 clamp(96px, 24vw, 220px)/1 ui-monospace, Menlo, monospace; }
+  .cuentaDestruccion span { letter-spacing: .3em; text-transform: uppercase; }
+  @keyframes expansion { 0% { transform: scale(.02); opacity: .15; } 75% { opacity: .65; } 100% { transform: scale(1.35); opacity: .9; } }
+  @keyframes detonacion { 0% { transform: scale(.4); opacity: 1; } 100% { transform: scale(3.2); opacity: 0; } }
+  @keyframes flash { 0% { background: #fff8d8; } 35% { background: #ff541d; } 100% { background: #050100; } }
   @media (max-width: 860px) {
     body { overflow: auto; } #app { height: auto; min-height: 100%; }
     main { grid-template-columns: 1fr; } #chat { max-height: 40vh; } aside { max-height: 60vh; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  #app { opacity: 1; transition: opacity .9s ease, transform .9s ease; }
+  body.cargando-sistemas #app, body.sistemas-listos #app, html.reinicio-visual body #app {
+    opacity: 0; transform: translateY(12px);
+  }
+  body.sistemas-listos #app { opacity: 1; transform: translateY(0); }
+  #cargaSistemas { position: fixed; z-index: 40; inset: 0; display: grid; place-content: center; justify-items: center;
+    gap: 18px; background: #000; color: var(--cian); opacity: 0; pointer-events: none; transition: opacity .65s ease; }
+  body.cargando-sistemas #cargaSistemas, html.reinicio-visual body #cargaSistemas { opacity: 1; }
+  body.sistemas-listos #cargaSistemas { opacity: 0; pointer-events: none; }
+  .indicadorCarga { width: 52px; height: 52px; border: 2px solid var(--cian-tenue); border-top-color: var(--cian);
+    border-radius: 50%; animation: girarCarga .9s linear infinite; box-shadow: 0 0 20px var(--cian-tenue); }
+  #textoCarga { font: 12px ui-monospace, Menlo, monospace; letter-spacing: .24em; text-transform: uppercase; }
+  @keyframes girarCarga { to { transform: rotate(360deg); } }
+  @keyframes aparecerInterfaz { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+  body.sistemas-listos header { animation: aparecerInterfaz .7s ease both; }
+  body.sistemas-listos main { animation: aparecerInterfaz .9s ease .18s both; }
+  @media (prefers-reduced-motion: reduce) {
+    #app, #cargaSistemas { transition-duration: .01ms; }
+    .indicadorCarga { animation-duration: 2s; }
+    body.sistemas-listos header, body.sistemas-listos main { animation-duration: .01ms; animation-delay: 0ms; }
+  }
 
-  /* ── Closet ── */
+
   #closet { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; flex: 1; }
   #closet[hidden] { display: none; }
   #closet .fila > * { min-width: 0; }
@@ -118,35 +171,34 @@
   .outfit .et { width: 62px; font: 10px ui-monospace, Menlo, monospace; letter-spacing: .15em; color: var(--cian-suave); text-transform: uppercase; padding-top: 3px; }
   .outfit .falta { color: var(--alerta); font-style: italic; }
   .outfit small { display: block; margin-top: 4px; color: var(--cian-suave); }
-  #panelOutfit {
-    align-self: flex-end; width: min(100%, 360px); margin-top: 8px; padding: 10px;
-    border: 1px solid var(--borde); border-radius: 10px; background: rgba(var(--rgb), .06);
-  }
-  #panelOutfit > label { margin: 0 0 8px; color: var(--cian); }
-  #panelOutfit .fila { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
-  #panelOutfit .chk { grid-column: 1; }
-  #panelOutfit #oSugerir { grid-column: 2; justify-self: end; }
+  #panelOutfit { border-top: 1px solid var(--cian-tenue); margin-top: 6px; padding-top: 6px; }
   .chk { display: flex; align-items: center; gap: 6px; margin: 0; white-space: nowrap; letter-spacing: 0; text-transform: none; font-size: 13px; }
   .chk input { width: auto; }
 </style>
 </head>
 <body>
+<div id="cargaSistemas" aria-live="polite">
+  <div class="indicadorCarga" aria-hidden="true"></div>
+  <div id="textoCarga">Iniciando todos los sistemas</div>
+</div>
 <div id="app">
   <header>
     <span class="marca">NIX</span>
     <span id="estado">EN ESPERA</span>
     <div class="acciones">
+      <button id="btnVoz" title="Activar o silenciar la voz de Nix" aria-label="Voz de Nix">Voz: sí</button>
       <button id="btnAjustes" aria-label="Ajustes">Ajustes</button>
     </div>
   </header>
   <main>
     <section id="centro">
       <div id="hud">
-        <span id="clima" class="chip" hidden></span>
+        <canvas id="lienzo" aria-hidden="true"></canvas><div id="parcial"></div>
       </div>
       <div id="chat" aria-live="polite"></div>
       <div id="entrada">
-        <input id="texto" placeholder="Escriba una orden" autocomplete="off">
+        <input id="texto" placeholder="Escriba una orden o pulse el micrófono…" autocomplete="off">
+        <button id="btnMic" title="Hablar (Ctrl+J)" aria-label="Hablar">🎙 Hablar</button>
         <button id="btnEnviar" aria-label="Enviar">Enviar</button>
       </div>
     </section>
@@ -157,13 +209,15 @@
         <button id="pCloset">Closet</button>
       </div>
       <div id="temporizadores" aria-label="Temporizadores activos"></div>
+      <span id="clima" class="chip" hidden></span>
       <div id="listas"></div>
       <div id="closet" hidden>
         <input id="cNombre" maxlength="60" placeholder="Prenda (p. ej. camisa azul)" aria-label="Nombre de la prenda">
         <div class="fila">
           <select id="cCategoria" aria-label="Categoría">
             <option value="superior">Parte de arriba</option><option value="inferior">Parte de abajo</option>
-            <option value="vestido">Vestido</option><option value="calzado">Calzado</option><option value="abrigo">Abrigo</option>
+            <option value="vestido">Vestido</option>
+            <option value="calzado">Calzado</option><option value="abrigo">Abrigo</option>
           </select>
           <select id="cEstilo" aria-label="Estilo"><option value="formal">Formal</option><option value="informal">Informal</option></select>
         </div>
@@ -199,24 +253,11 @@
   <input id="aCiudad" maxlength="60" placeholder="Mérida">
   <div class="nota">También puede decir «vivo en Mérida».</div>
 
-  <label for="aProveedor">Cerebro para investigar y razonar</label>
-  <select id="aProveedor">
-    <option value="local">Sin IA (gratis: mis propios recursos)</option>
-    <option value="claude">Claude (razonamiento + búsqueda web, de pago)</option>
-    <option value="gemini">Gemini (nivel gratuito)</option>
-    <option value="ollama">Ollama (gratis, local, dentro de Docker)</option>
-  </select>
-  <div class="nota" id="aClave"></div>
-  <div id="bloqueClaude"><label for="aNivel">Nivel de razonamiento</label>
-    <select id="aNivel">
-      <option value="rapido">Rápido (Haiku)</option>
-      <option value="equilibrado">Equilibrado (Sonnet)</option>
-      <option value="profundo">Profundo (Opus)</option>
-    </select></div>
-  <div id="bloqueGemini"><label for="aGemini">Modelo de Gemini</label><input id="aGemini"></div>
-  <div id="bloqueOllama"><label for="aOllama">Modelo de Ollama</label><input id="aOllama"></div>
+  <label>Alarmas de tareas</label>
+  <div class="fila"><button id="aNotificaciones" type="button">Activar notificaciones</button></div>
+  <div class="nota" id="aEstadoNotificaciones">Mantenga Nix abierto para recibir alarmas a la hora programada.</div>
 
-  <label for="aTema">Color de la interfaz</label>
+  <label for="aTema">Color del holograma</label>
   <select id="aTema">
     <option value="dorado">Dorado (como en la película)</option>
     <option value="negro">Negro</option>
@@ -227,6 +268,10 @@
     <option value="amarillo">Amarillo</option>
     <option value="verde">Verde</option>
   </select>
+  <label for="aVoz">Voz de Nix</label>
+  <div class="fila"><select id="aVoz"></select><button id="aProbar" type="button">Probar</button></div>
+  <div class="nota">La voz depende de su sistema operativo y navegador. Instale voces masculinas en español de buena calidad
+    (por ejemplo «Mejorada» o «Premium») en los ajustes de voz de su sistema y elíjalas aquí.</div>
 
   <div class="fila" style="margin-top:18px; justify-content:flex-end">
     <button id="aCerrar" type="button">Cancelar</button>
@@ -234,6 +279,25 @@
   </div>
 </dialog>
 
+<dialog id="autodestruccion">
+  <h2>PROTOCOLO DE AUTODESTRUCCIÓN</h2>
+  <p>Esto borrará permanentemente las tareas, notas, prendas y preferencias guardadas por Nix en este servidor.</p>
+  <p class="nota">Al reconocer la contraseña correcta, comenzará inmediatamente una cuenta regresiva de 10 segundos que no se puede cancelar.</p>
+  <label for="claveDestruccion">Contraseña</label>
+  <div class="fila"><input id="claveDestruccion" type="password" autocomplete="new-password">
+    <button id="vozClaveDestruccion" type="button">Ingresar por voz</button></div>
+  <div class="nota" id="estadoVozClaveDestruccion">El comando de voz es solo «autodestrucción».</div>
+  <div id="autodestruccionError" role="alert"></div>
+  <div class="fila" style="justify-content:flex-end">
+    <button id="cancelarSolicitudDestruccion" type="button">Cancelar</button>
+  </div>
+</dialog>
+<div id="secuenciaDestruccion" hidden aria-live="assertive" aria-label="Cuenta regresiva de autodestrucción">
+  <div class="cuentaDestruccion"><strong id="cuentaDestruccion">10</strong><span id="estadoDestruccion">Reinicio del sistema</span></div>
+  <button id="reiniciarSistemas" type="button" hidden>Reiniciar todos los sistemas</button>
+</div>
+
+<script src="/particulas.js"></script>
 <script>
 "use strict";
 const $ = (s) => document.querySelector(s);
@@ -241,12 +305,26 @@ const ETIQUETAS = { reposo: "EN ESPERA", escuchando: "ESCUCHANDO", pensando: "PR
 const CATEGORIAS = [["superior", "Parte de arriba"], ["inferior", "Parte de abajo"], ["vestido", "Vestidos"], ["calzado", "Calzado"], ["abrigo", "Abrigos"]];
 const nombreCategoria = (c) => (CATEGORIAS.find((x) => x[0] === c) || [c, c])[1];
 let estado = "reposo";
-let ajustes = { trato: "señor", proveedor: "claude", nivel: "equilibrado", claves: {} };
+let ajustes = { trato: "señor", ciudad: "" };
+let vozActiva = localStorage.getItem("vozActiva") !== "no";
+let idHabla = 0;
 let pestana = "tareas";
 let filtroCloset = "todo";
 let climaActual = null;
+const CLAVE_ALARMAS = "alarmasNotificadas";
+let alarmasNotificadas;
+try {
+  alarmasNotificadas = new Set(JSON.parse(localStorage.getItem(CLAVE_ALARMAS) || "[]"));
+} catch (e) {
+  console.error("No se pudieron cargar las alarmas ya notificadas.", e);
+  alarmasNotificadas = new Set();
+}
+let alarmasInicializadas = false;
+let alarmasEnRevision = false;
+let contextoAudio = null;
+let errorAudioNotificado = false;
 
-// ───────────── API ─────────────
+
 async function api(ruta, cuerpo) {
   const opciones = cuerpo === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json", "X-Jarvis": "1" }, body: JSON.stringify(cuerpo),
@@ -254,16 +332,17 @@ async function api(ruta, cuerpo) {
   const r = await fetch(ruta, opciones);
   if (!r.ok) {
     let motivo = "HTTP " + r.status;
-    try { motivo = (await r.json()).error || motivo; } catch (e) { /* sin cuerpo JSON */ }
+    try { motivo = (await r.json()).error || motivo; } catch (e) {                       }
     throw new Error(motivo);
   }
   return r.json();
 }
 
-// ───────────── Estado y chat ─────────────
+
 function poner(nuevo) {
   estado = nuevo;
   $("#estado").textContent = ETIQUETAS[nuevo];
+  $("#btnMic").classList.toggle("activo", nuevo === "escuchando");
 }
 
 function el(tag, clase, texto) {
@@ -273,7 +352,7 @@ function el(tag, clase, texto) {
   return e;
 }
 
-// Tarjeta «Outfit sugerido»: las prendas reales del closet (o lo que falta).
+
 function tarjetaOutfit(o) {
   const t = el("div", "outfit");
   const piezas = o.tipo === "vestido"
@@ -302,17 +381,35 @@ function agregar(rol, texto, origen, outfit) {
   $("#chat").scrollTop = $("#chat").scrollHeight;
 }
 
+let temporizadorDestruccion = null;
+let esperaClaveDestruccion = null;
+let verificandoClaveDestruccion = false;
+let claveEnMemoria = "";
+let nombreDespedida = "";
+
+function esComandoAutodestruccion(texto) {
+  return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[¿?¡!.]/g, "").trim() === "autodestruccion";
+}
+
 async function enviar(texto) {
   texto = texto.trim();
   if (!texto) { poner("reposo"); return; }
   agregar("usuario", texto);
+  if (esComandoAutodestruccion(texto)) {
+    $("#autodestruccionError").textContent = "";
+    $("#claveDestruccion").value = "";
+    $("#autodestruccion").showModal();
+    $("#claveDestruccion").focus();
+    return;
+  }
   poner("pensando");
   try {
     const r = await api("/api/mensaje", { texto });
     if (r.origen !== "local" || /llamaré|dirigiré/.test(r.respuesta)) await cargarAjustes();
     agregar("jarvis", r.respuesta, r.origen, r.outfit);
     if (r.accion) manejarAccion(r.accion);
-    poner("reposo");
+    hablar(r.respuesta);
     refrescar();
     if (r.habilidad) cargarClima();
   } catch (e) {
@@ -322,19 +419,359 @@ async function enviar(texto) {
   }
 }
 
-// ───────────── Temporizadores ─────────────
-let temporizadores = [];  // { fin (ms), etiqueta }
+function anunciarCuenta(texto, esperarFin = false) {
+  if (!("speechSynthesis" in window)) return Promise.resolve();
+  speechSynthesis.cancel();
+  idHabla++;
+  const u = new SpeechSynthesisUtterance(texto);
+  const voz = mejorVoz();
+  if (voz) { u.voice = voz; u.lang = voz.lang; } else { u.lang = "es-ES"; }
+  u.rate = 1.15;
+  u.pitch = 0.78;
+  if (!esperarFin) {
+    speechSynthesis.speak(u);
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    let finalizado = false;
+    const terminar = () => {
+      if (finalizado) return;
+      finalizado = true;
+      resolve();
+    };
+    u.onend = terminar;
+    u.onerror = terminar;
+    setTimeout(terminar, 2500);
+    speechSynthesis.speak(u);
+  });
+}
+
+async function ejecutarAutodestruccion() {
+  await anunciarCuenta("Cero. Adiós, " + (nombreDespedida || "señor") + ".", true);
+  try {
+    await api("/api/autodestruccion", { password: claveEnMemoria, ejecutar: true });
+    claveEnMemoria = "";
+    localStorage.clear();
+    sessionStorage.clear();
+    $("#secuenciaDestruccion").classList.remove("activa", "detonando");
+    $("#secuenciaDestruccion").classList.add("finalizada");
+    $("#reiniciarSistemas").hidden = false;
+    $("#reiniciarSistemas").focus();
+  } catch (e) {
+    claveEnMemoria = "";
+    agregar("jarvis", "La cuenta regresiva terminó, pero no se pudo confirmar el borrado: " + e.message +
+      ". La autodestrucción no puede cancelarse; revise el almacenamiento de Nix.", "error");
+  }
+}
+
+async function iniciarCuentaDestruccion() {
+  if (verificandoClaveDestruccion || temporizadorDestruccion !== null) return;
+  const campo = $("#claveDestruccion");
+  const botonVoz = $("#vozClaveDestruccion");
+  const clave = campo.value.trim();
+  if (!clave) return;
+  verificandoClaveDestruccion = true;
+  campo.disabled = true;
+  botonVoz.disabled = true;
+  $("#autodestruccionError").textContent = "";
+  $("#estadoVozClaveDestruccion").textContent = "Verificando la contraseña…";
+  try {
+    const r = await api("/api/autodestruccion", { password: clave, validar: true });
+    claveEnMemoria = clave;
+    nombreDespedida = (r.nombre || ajustes.trato || "señor").trim();
+    $("#autodestruccion").close();
+    $("#secuenciaDestruccion").hidden = false;
+    $("#secuenciaDestruccion").classList.add("activa");
+    let restante = r.segundos || 10;
+    $("#cuentaDestruccion").textContent = String(restante);
+    anunciarCuenta(String(restante));
+    temporizadorDestruccion = setInterval(() => {
+      restante -= 1;
+      $("#cuentaDestruccion").textContent = String(restante);
+      if (restante <= 0) {
+        clearInterval(temporizadorDestruccion);
+        temporizadorDestruccion = null;
+        $("#estadoDestruccion").textContent = "DETONANDO";
+        $("#secuenciaDestruccion").classList.add("detonando");
+        ejecutarAutodestruccion();
+      } else anunciarCuenta(String(restante));
+    }, 1000);
+  } catch (e) {
+    $("#autodestruccionError").textContent = e.message;
+    $("#estadoVozClaveDestruccion").textContent = "Contraseña incorrecta; inténtelo de nuevo.";
+    campo.disabled = false;
+    botonVoz.disabled = false;
+    campo.focus();
+  } finally {
+    verificandoClaveDestruccion = false;
+  }
+}
+
+function programarInicioAutodestruccion() {
+  clearTimeout(esperaClaveDestruccion);
+  $("#autodestruccionError").textContent = "";
+  if (!$("#claveDestruccion").value.trim() || verificandoClaveDestruccion) return;
+  esperaClaveDestruccion = setTimeout(iniciarCuentaDestruccion, 600);
+}
+
+function escucharClave(selector, estadoSelector, botonSelector) {
+  if (!SR) {
+    $(estadoSelector).textContent = "Este navegador no admite reconocimiento de voz; ingrese la contraseña con el teclado.";
+    return;
+  }
+  const boton = $(botonSelector);
+  boton.disabled = true;
+  $(estadoSelector).textContent = "Escuchando la contraseña…";
+  const r = new SR();
+  r.lang = idiomaVoz();
+  r.interimResults = false;
+  r.continuous = false;
+  r.onresult = (e) => {
+    const dicha = Array.from(e.results).map((resultado) => resultado[0].transcript).join(" ")
+      .trim().replace(/[.,!?¿¡]+$/, "");
+    $(selector).value = dicha;
+    $(estadoSelector).textContent = dicha ? "Contraseña reconocida; verificando…" : "No se reconoció ninguna contraseña.";
+    if (selector === "#claveDestruccion" && dicha) programarInicioAutodestruccion();
+  };
+  r.onerror = (e) => {
+    $(estadoSelector).textContent = e.error === "not-allowed"
+      ? "No hay permiso para usar el micrófono."
+      : "No se pudo reconocer la contraseña. Inténtelo de nuevo o use el teclado.";
+  };
+  r.onend = () => { boton.disabled = false; };
+  try {
+    r.start();
+  } catch (e) {
+    boton.disabled = false;
+    $(estadoSelector).textContent = "No se pudo iniciar el micrófono. Inténtelo de nuevo.";
+    console.error("No se pudo iniciar el reconocimiento de voz para la contraseña.", e);
+  }
+}
+
+
+let voces = [];
+const MASCULINAS = ["jorge", "juan", "diego", "carlos", "pablo", "raúl", "raul", "enrique", "miguel", "andrés", "andres", "álvaro", "alvaro", "eddy", "reed", "rocko"];
+
+function cargarVoces() {
+  if (!("speechSynthesis" in window)) return;
+  voces = speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith("es"));
+  const sel = $("#aVoz");
+  sel.replaceChildren();
+  const auto = new Option("Automática (voz masculina en español)", "");
+  sel.add(auto);
+  voces.forEach((v) => sel.add(new Option(v.name + " · " + v.lang, v.voiceURI)));
+  sel.value = localStorage.getItem("voz") || "";
+}
+if ("speechSynthesis" in window) { speechSynthesis.onvoiceschanged = cargarVoces; cargarVoces(); }
+
+function mejorVoz() {
+  const elegida = localStorage.getItem("voz");
+  const v = voces.find((x) => x.voiceURI === elegida);
+  if (v) return v;
+  const puntos = (x) => (MASCULINAS.some((n) => x.name.toLowerCase().includes(n)) ? 100 : 0)
+    + (/premium|enhanced|mejorada|natural/i.test(x.name) ? 20 : 0)
+    + (x.lang.startsWith("es-ES") ? 3 : x.lang.startsWith("es-MX") ? 2 : 0) + (x.localService ? 1 : 0);
+  return voces.slice().sort((a, b) => puntos(b) - puntos(a))[0] || null;
+}
+
+function hablar(texto, forzar = false) {
+  if ((!vozActiva && !forzar) || !("speechSynthesis" in window)) { poner("reposo"); return; }
+  speechSynthesis.cancel();
+  const id = ++idHabla;
+  const limpio = texto.replace(/[*#`•]/g, "").replace(/\n+/g, ". ");
+  const trozos = (limpio.match(/[^.!?…:]+[.!?…:]*/g) || [limpio]).map((t) => t.trim()).filter(Boolean);
+  const voz = mejorVoz();
+  trozos.forEach((t, i) => {
+    const u = new SpeechSynthesisUtterance(t);
+    if (voz) { u.voice = voz; u.lang = voz.lang; } else { u.lang = "es-ES"; }
+    u.rate = 0.92;
+    u.pitch = 0.78;
+    if (i === 0) u.onstart = () => { if (id === idHabla) poner("hablando"); };
+    u.onboundary = () => { if (id === idHabla) golpeDeVoz(0.55 + Math.random() * 0.5); };
+    if (i === trozos.length - 1) u.onend = () => { if (id === idHabla) poner("reposo"); };
+    u.onerror = () => { if (id === idHabla) poner("reposo"); };
+    speechSynthesis.speak(u);
+  });
+  if (!trozos.length) poner("reposo");
+}
+
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let reconocedor = null;
+
+function idiomaVoz() { return (navigator.language || "").toLowerCase().startsWith("es") ? navigator.language : "es-ES"; }
+
+function escuchar() {
+  if (!SR) {
+    agregar("jarvis", "Este navegador no admite reconocimiento de voz. Use Chrome, Edge o Safari, " + ajustes.trato + ".", "error");
+    return;
+  }
+  if (estado === "escuchando") { reconocedor.stop(); return; }
+  if ("speechSynthesis" in window) { speechSynthesis.cancel(); }
+  idHabla++;
+  const r = new SR();
+  reconocedor = r;
+  r.lang = idiomaVoz();
+  r.interimResults = true;
+  r.continuous = false;
+  let final = "";
+  r.onstart = () => poner("escuchando");
+  r.onresult = (e) => {
+    let parcial = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const t = e.results[i][0].transcript;
+      if (e.results[i].isFinal) final += t; else parcial += t;
+    }
+    $("#parcial").textContent = final + parcial;
+  };
+  r.onerror = (e) => {
+    $("#parcial").textContent = "";
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      agregar("jarvis", "No tengo permiso para usar el micrófono, " + ajustes.trato + ". Actívelo en el candado de la barra de direcciones.", "error");
+    } else if (e.error === "network") {
+      agregar("jarvis", "El reconocimiento de voz del navegador necesita conexión a internet, " + ajustes.trato + ".", "error");
+    }
+    poner("reposo");
+  };
+  r.onend = () => {
+    $("#parcial").textContent = "";
+    if (estado === "escuchando") { final.trim() ? enviar(final) : poner("reposo"); }
+  };
+  try { r.start(); } catch (e) { poner("reposo"); }
+}
+
+
+let temporizadores = [];
 
 function pitido() {
   try {
-    const AC = window.AudioContext || window.webkitAudioContext, a = new AC();
-    [0, 0.35, 0.7].forEach((d) => {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) throw new Error("Este navegador no admite audio web.");
+    if (!contextoAudio) contextoAudio = new AC();
+    const a = contextoAudio;
+    const sonar = () => [0, 0.35, 0.7].forEach((d) => {
       const o = a.createOscillator(), g = a.createGain();
       o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(a.destination);
       o.start(a.currentTime + d); o.stop(a.currentTime + d + 0.2);
     });
-  } catch (e) { /* sin audio */ }
+    if (a.state === "suspended") {
+      a.resume().then(sonar).catch((e) => {
+        console.error("El navegador bloqueó el sonido de la alarma.", e);
+        if (!errorAudioNotificado) {
+          errorAudioNotificado = true;
+          $("#aEstadoNotificaciones").textContent = "El navegador bloqueó el sonido. Haga clic en la página y permita el audio; Nix seguirá anunciando la actividad.";
+        }
+      });
+    } else sonar();
+  } catch (e) {
+    console.error("No se pudo reproducir el sonido de la alarma.", e);
+    if (!errorAudioNotificado) {
+      errorAudioNotificado = true;
+      $("#aEstadoNotificaciones").textContent = "No se pudo reproducir el sonido de la alarma en este navegador; Nix anunciará la actividad por voz.";
+    }
+  }
 }
+
+function habilitarAudio() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  try {
+    if (!contextoAudio) contextoAudio = new AC();
+    if (contextoAudio.state === "suspended")
+      contextoAudio.resume().catch((e) => console.error("No se pudo habilitar el audio del navegador.", e));
+  } catch (e) {
+    console.error("No se pudo inicializar el audio del navegador.", e);
+  }
+}
+document.addEventListener("pointerdown", habilitarAudio);
+document.addEventListener("keydown", habilitarAudio);
+
+function guardarAlarmasNotificadas() {
+  const recientes = Array.from(alarmasNotificadas).slice(-250);
+  alarmasNotificadas = new Set(recientes);
+  localStorage.setItem(CLAVE_ALARMAS, JSON.stringify(recientes));
+}
+
+function actualizarEstadoNotificaciones() {
+  const boton = $("#aNotificaciones");
+  const estadoNotificaciones = $("#aEstadoNotificaciones");
+  if (!("Notification" in window)) {
+    boton.disabled = true;
+    estadoNotificaciones.textContent = "Este navegador no admite notificaciones; Nix avisará con sonido mientras la página esté abierta.";
+  } else if (Notification.permission === "granted") {
+    boton.disabled = true;
+    boton.textContent = "Notificaciones activadas";
+    estadoNotificaciones.textContent = "Recibirá avisos del navegador a la hora de sus tareas mientras Nix permanezca abierto.";
+  } else if (Notification.permission === "denied") {
+    boton.disabled = true;
+    boton.textContent = "Notificaciones bloqueadas";
+    estadoNotificaciones.textContent = "Permita las notificaciones de Nix desde los ajustes del navegador. La alarma sonora funciona con la página abierta.";
+  } else {
+    boton.disabled = false;
+    boton.textContent = "Activar notificaciones";
+    estadoNotificaciones.textContent = "Mantenga Nix abierto para recibir alarmas a la hora programada.";
+  }
+}
+
+async function activarNotificaciones() {
+  if (!("Notification" in window)) return actualizarEstadoNotificaciones();
+  try {
+    await Notification.requestPermission();
+  } catch (e) {
+    $("#aEstadoNotificaciones").textContent = "No se pudo solicitar permiso al navegador. Puede habilitarlo en sus ajustes.";
+  }
+  actualizarEstadoNotificaciones();
+}
+
+function avisarTarea(tarea) {
+  const frase = "Es la hora de " + tarea.titulo + ", " + ajustes.trato + ".";
+  agregar("jarvis", frase);
+  pitido();
+  hablar(frase, true);
+  if ("Notification" in window && Notification.permission === "granted") {
+    try {
+      new Notification("Nix · Alarma de tarea", {
+        body: tarea.titulo + (tarea.cuando ? " · " + tarea.cuando : ""),
+        tag: "nix-tarea-" + tarea.id,
+      });
+    } catch (e) {
+      $("#aEstadoNotificaciones").textContent = "El navegador no pudo mostrar la notificación; el aviso sonoro sigue activo.";
+    }
+  }
+}
+
+async function revisarAlarmas() {
+  if (alarmasEnRevision) return;
+  alarmasEnRevision = true;
+  try {
+    const { tareas } = await api("/api/tareas");
+    const ahora = Date.now();
+    tareas.forEach((t) => {
+      if (!t.tieneHora || !t.epoch) return;
+      const clave = t.id + ":" + t.epoch;
+      if (alarmasNotificadas.has(clave)) return;
+      const cuando = t.epoch * 1000;
+      if (t.completada) return;
+      if (!alarmasInicializadas && cuando <= ahora && ahora - cuando > 5 * 60 * 1000) {
+        alarmasNotificadas.add(clave);
+        return;
+      }
+      if (cuando > ahora) return;
+      alarmasNotificadas.add(clave);
+      avisarTarea(t);
+    });
+    alarmasInicializadas = true;
+    guardarAlarmasNotificadas();
+  } catch (e) {
+    console.error("No se pudieron revisar las alarmas; se reintentará.", e);
+  } finally {
+    alarmasEnRevision = false;
+  }
+}
+window.addEventListener("focus", revisarAlarmas);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") revisarAlarmas();
+});
 
 function manejarAccion(a) {
   if (a.tipo === "temporizador") temporizadores.push({ fin: Date.now() + a.segundos * 1000, etiqueta: a.etiqueta });
@@ -362,11 +799,12 @@ setInterval(() => {
     const frase = texto.charAt(0).toUpperCase() + texto.slice(1) + ", " + ajustes.trato + ".";
     agregar("jarvis", frase);
     pitido();
+    hablar(frase);
   }
   if (temporizadores.length || hechos.length) dibujarTemporizadores();
 }, 1000);
 
-// ───────────── Clima (pieza «ConsejoClima» del servidor) ─────────────
+
 async function cargarClima() {
   const chip = $("#clima");
   try {
@@ -379,7 +817,7 @@ async function cargarClima() {
   } catch (e) { chip.hidden = true; }
 }
 
-// ───────────── Paneles ─────────────
+
 function filaPrenda(p) {
   const fila = el("div", "item");
   const cuerpo = el("div", "cuerpo");
@@ -471,7 +909,7 @@ async function refrescar() {
     } else {
       await pintarCloset();
     }
-  } catch (e) { /* servidor reiniciándose */ }
+  } catch (e) {  }
 }
 
 function elegirPestana(p) {
@@ -486,41 +924,27 @@ function elegirPestana(p) {
   refrescar();
 }
 
-// ───────────── Ajustes ─────────────
+
 async function cargarAjustes() {
   ajustes = await api("/api/ajustes");
-}
-
-function mostrarBloques() {
-  const p = $("#aProveedor").value;
-  $("#bloqueClaude").hidden = p !== "claude";
-  $("#bloqueGemini").hidden = p !== "gemini";
-  $("#bloqueOllama").hidden = p !== "ollama";
-  const nombre = { claude: "ANTHROPIC_API_KEY", gemini: "GEMINI_API_KEY" }[p];
-  $("#aClave").textContent = p === "local" ? "Sin IA: tareas, notas, cálculo, conversiones, clima y Wikipedia funcionan sin ninguna clave."
-    : !nombre ? "No necesita clave. Ollama debe estar en marcha (docker compose --profile ia-local up -d)."
-    : ajustes.claves[p] ? "Clave detectada (" + nombre + ")." : "Falta " + nombre + " en el archivo .env; después ejecute: docker compose up -d";
 }
 
 async function abrirAjustes() {
   await cargarAjustes();
   $("#aTrato").value = ajustes.trato;
   $("#aCiudad").value = ajustes.ciudad || "";
-  $("#aProveedor").value = ajustes.proveedor;
-  $("#aNivel").value = ajustes.nivel;
-  $("#aGemini").value = ajustes.modeloGemini;
-  $("#aOllama").value = ajustes.modeloOllama;
   $("#aTema").value = localStorage.getItem("tema") || "dorado";
-  mostrarBloques();
+  cargarVoces();
   $("#ajustes").showModal();
 }
 
 async function guardarAjustes() {
+  const voz = $("#aVoz").value;
+  if (voz) localStorage.setItem("voz", voz); else localStorage.removeItem("voz");
   localStorage.setItem("tema", $("#aTema").value);
   aplicarTema($("#aTema").value);
   ajustes = await api("/api/ajustes", {
-    trato: $("#aTrato").value, ciudad: $("#aCiudad").value, proveedor: $("#aProveedor").value, nivel: $("#aNivel").value,
-    modeloGemini: $("#aGemini").value, modeloOllama: $("#aOllama").value,
+    trato: $("#aTrato").value, ciudad: $("#aCiudad").value,
   });
   $("#ajustes").close();
   cargarClima();
@@ -528,15 +952,136 @@ async function guardarAjustes() {
 
 function aplicarTema(tema) {
   document.documentElement.dataset.tema = tema;
+  sistema.paleta = tema;
+  sprites = Particulas.crearSprites(tema);
 }
 
-// ───────────── Arranque ─────────────
+
+const lienzo = $("#lienzo"), ctx = lienzo.getContext("2d");
+const escena = document.createElement("canvas"), ectx = escena.getContext("2d");
+const medio = document.createElement("canvas"), mctx = medio.getContext("2d");
+const bloom = document.createElement("canvas"), bctx = bloom.getContext("2d");
+const sistema = Particulas.crear();
+const reducirMovimiento = window.matchMedia("(prefers-reduced-motion: reduce)");
+let sprites = null, LADO = 400, DPR = 1, paso = 1, ultimoT = 0, ultimoGolpe = 0, msMedio = 16;
+
+function golpeDeVoz(fuerza) {
+  ultimoGolpe = performance.now();
+  sistema.impulso(fuerza);
+}
+
+function ajustarLienzo() {
+  const ancho = lienzo.parentElement.clientWidth || 400;
+  const alto = Math.max(240, (window.innerHeight || 700) * 0.5);
+  LADO = Math.max(240, Math.min(ancho, alto, 560));
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  const px = Math.round(LADO * DPR);
+  lienzo.style.width = LADO + "px"; lienzo.style.height = LADO + "px";
+  for (const c of [lienzo, escena]) { c.width = px; c.height = px; }
+  medio.width = medio.height = Math.max(32, Math.round(px / 2));
+  bloom.width = bloom.height = Math.max(16, Math.round(px / 4));
+  for (const x of [ctx, ectx]) x.setTransform(DPR, 0, 0, DPR, 0, 0);
+  for (const x of [mctx, bctx]) x.imageSmoothingQuality = "high";
+}
+
+function dibujar(t) {
+  const dt = ultimoT ? Math.min(0.05, (t - ultimoT) / 1000) : 0.016;
+  ultimoT = t;
+
+
+
+  sistema.estado = estado;
+  if (estado === "hablando") {
+    sistema.vozObjetivo = 0.3 + 0.3 * Math.abs(Math.sin(t * 0.009)) * Math.abs(Math.sin(t * 0.0037));
+    if (t - ultimoGolpe > 650) golpeDeVoz(0.45 + Math.random() * 0.4);
+  } else {
+    sistema.vozObjetivo = estado === "escuchando" ? 0.14 + 0.1 * Math.sin(t * 0.004) : 0;
+  }
+  sistema.actualizar(reducirMovimiento.matches ? dt * 0.3 : dt);
+  sistema.proyectar(LADO);
+
+
+  ectx.globalCompositeOperation = "destination-out";
+  ectx.fillStyle = "rgba(0,0,0,0.38)";
+  ectx.fillRect(0, 0, LADO, LADO);
+  Particulas.pintar(ectx, sistema, sprites, LADO, paso);
+
+
+  ctx.globalCompositeOperation = "source-over";
+  ctx.clearRect(0, 0, LADO, LADO);
+  ctx.drawImage(escena, 0, 0, LADO, LADO);
+  mctx.clearRect(0, 0, medio.width, medio.height);
+  mctx.drawImage(escena, 0, 0, medio.width, medio.height);
+  bctx.clearRect(0, 0, bloom.width, bloom.height);
+  bctx.drawImage(medio, 0, 0, bloom.width, bloom.height);
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = 0.95;
+  ctx.drawImage(bloom, 0, 0, LADO, LADO);
+  ctx.globalAlpha = 0.5;
+  ctx.drawImage(medio, 0, 0, LADO, LADO);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+
+
+  msMedio = msMedio * 0.95 + dt * 1000 * 0.05;
+  if (msMedio > 26 && paso < 3) { paso++; msMedio = 16; }
+  requestAnimationFrame(dibujar);
+}
+
+
 $("#btnEnviar").onclick = () => { const t = $("#texto").value; $("#texto").value = ""; enviar(t); };
 $("#texto").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#btnEnviar").click(); });
+$("#btnMic").onclick = escuchar;
+$("#btnVoz").onclick = () => {
+  vozActiva = !vozActiva;
+  localStorage.setItem("vozActiva", vozActiva ? "si" : "no");
+  $("#btnVoz").textContent = "Voz: " + (vozActiva ? "sí" : "no");
+  if (!vozActiva && "speechSynthesis" in window) { speechSynthesis.cancel(); idHabla++; if (estado === "hablando") poner("reposo"); }
+};
 $("#btnAjustes").onclick = abrirAjustes;
+$("#reiniciarSistemas").onclick = (evento) => {
+  const boton = evento.currentTarget;
+  boton.disabled = true;
+  boton.textContent = "Iniciando todos los sistemas…";
+  try { sessionStorage.setItem("nixReinicioVisual", "si"); } catch (e) {}
+  document.body.classList.add("cargando-sistemas");
+  setTimeout(() => location.reload(), 1200);
+};
 $("#aCerrar").onclick = () => $("#ajustes").close();
 $("#aGuardar").onclick = guardarAjustes;
-$("#aProveedor").onchange = mostrarBloques;
+$("#aNotificaciones").onclick = activarNotificaciones;
+$("#cancelarSolicitudDestruccion").onclick = () => $("#autodestruccion").close();
+$("#autodestruccion").addEventListener("close", () => {
+  clearTimeout(esperaClaveDestruccion);
+  $("#claveDestruccion").value = "";
+  $("#claveDestruccion").disabled = false;
+  $("#vozClaveDestruccion").disabled = false;
+});
+$("#claveDestruccion").addEventListener("input", programarInicioAutodestruccion);
+$("#claveDestruccion").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    clearTimeout(esperaClaveDestruccion);
+    iniciarCuentaDestruccion();
+  }
+});
+$("#vozClaveDestruccion").onclick = () => escucharClave("#claveDestruccion", "#estadoVozClaveDestruccion", "#vozClaveDestruccion");
+if (document.documentElement.classList.contains("reinicio-visual")) {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    document.documentElement.classList.remove("reinicio-visual");
+    document.body.classList.add("sistemas-listos");
+    setTimeout(() => document.body.classList.remove("sistemas-listos"), 1200);
+  }));
+}
+actualizarEstadoNotificaciones();
+$("#aProbar").onclick = () => {
+  const previa = localStorage.getItem("voz");
+  const sel = $("#aVoz").value;
+  if (sel) localStorage.setItem("voz", sel); else localStorage.removeItem("voz");
+  const activa = vozActiva; vozActiva = true;
+  hablar("A sus órdenes, " + ($("#aTrato").value || ajustes.trato) + ". Todos los sistemas en línea.");
+  vozActiva = activa;
+  if (previa) localStorage.setItem("voz", previa); else localStorage.removeItem("voz");
+};
 $("#pTareas").onclick = () => elegirPestana("tareas");
 $("#pNotas").onclick = () => elegirPestana("notas");
 $("#pCloset").onclick = () => elegirPestana("closet");
@@ -550,17 +1095,24 @@ document.querySelectorAll(".filtros button").forEach((b) => {
   };
 });
 $("#oSugerir").onclick = sugerirOutfit;
+document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") { e.preventDefault(); escuchar(); } });
+window.addEventListener("resize", ajustarLienzo);
+$("#btnVoz").textContent = "Voz: " + (vozActiva ? "sí" : "no");
 
 (async function iniciar() {
   aplicarTema(localStorage.getItem("tema") || "dorado");
+  ajustarLienzo();
+  requestAnimationFrame(dibujar);
   try {
-    // La hora local del núcleo sigue la zona horaria de su navegador.
+
     ajustes = await api("/api/ajustes", { tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
     agregar("jarvis", "Todos los sistemas en línea. A sus órdenes, " + ajustes.trato + ".");
   } catch (e) {
     agregar("jarvis", "No logro conectar con el servidor de Nix.", "error");
   }
   refrescar();
+  revisarAlarmas();
+  setInterval(revisarAlarmas, 1000);
   cargarClima();
   setInterval(cargarClima, 600000);
 })();

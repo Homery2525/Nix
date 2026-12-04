@@ -26,16 +26,16 @@ const char* MESES_NORM[] = {"enero", "febrero", "marzo", "abril", "mayo", "junio
                             "octubre", "noviembre", "diciembre"};
 const char* DIAS_NORM[] = {"lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"};
 
-// Órdenes que son del núcleo (tareas, notas…): las habilidades no deben interceptarlas.
+
 const std::set<std::string> VERBOS_ORDEN = {
     "agenda", "agendar", "agendame", "recuerdame", "recordar", "recuerda", "anota", "anotar", "apunta", "programa",
     "programar", "completa", "completar", "elimina", "eliminar", "borra", "borrar", "cambia", "cambiar", "mueve",
     "mover", "posponer", "reprograma", "deshaz", "crea", "crear"};
 const std::set<std::string> RELLENO = {"jarvis", "nix", "por", "favor", "oye", "hey", "puedes", "podrias", "quiero", "me", "dime", "ahora"};
 
-// ───────────────────────── Texto ─────────────────────────
 
-std::string quitarAcentos(const std::string& s) {  // minúsculas, sin tildes; × ÷ − pasan a * / -
+
+std::string quitarAcentos(const std::string& s) {
     std::string out;
     for (size_t i = 0; i < s.size();) {
         unsigned char c = static_cast<unsigned char>(s[i]);
@@ -77,7 +77,7 @@ std::string colapsar(const std::string& s) {
     return out;
 }
 
-std::string normCalc(const std::string& s) {  // conserva los símbolos matemáticos
+std::string normCalc(const std::string& s) {
     std::string t = quitarAcentos(s), out;
     for (char c : t) out += (std::isalnum(static_cast<unsigned char>(c)) || std::string("%+-*/^().,=").find(c) != std::string::npos) ? c : ' ';
     return colapsar(out);
@@ -110,7 +110,7 @@ std::string sinRelleno(const std::string& t) {
 
 bool empiezaPor(const std::string& s, const std::string& pre) { return s.compare(0, pre.size(), pre) == 0; }
 
-std::string titulo(const std::string& s) {  // «mérida» -> «Mérida», «nueva york» -> «Nueva York»
+std::string titulo(const std::string& s) {
     std::string out = s;
     bool inicio = true;
     for (char& c : out) {
@@ -121,8 +121,8 @@ std::string titulo(const std::string& s) {  // «mérida» -> «Mérida», «nue
     return out;
 }
 
-// Compilar un std::regex es caro y antes se hacía en CADA mensaje (hasta ~20 veces por cálculo).
-// Se guardan ya compiladas, por patrón, en una caché propia de cada hilo (sin bloqueos).
+
+
 const std::regex& rx(const std::string& patron, bool icase = false) {
     thread_local std::unordered_map<std::string, std::regex> cache;
     const std::string clave = (icase ? "i:" : "s:") + patron;
@@ -140,7 +140,7 @@ bool busca(const std::string& s, const char* patron, std::smatch& m, bool icase 
     return std::regex_search(s, m, rx(patron, icase));
 }
 
-bool busca(std::string&&, const char*, std::smatch&, bool = false) = delete;  // el resultado apuntaría a un temporal
+bool busca(std::string&&, const char*, std::smatch&, bool = false) = delete;
 
 bool coincide(const std::string& s, const char* patron) {
     std::smatch m;
@@ -177,9 +177,9 @@ Resultado res(const std::string& texto, const char* habilidad) {
     return r;
 }
 
-// ───────────────────────── Fechas (calendario civil, sin depender de la zona) ─────────────────────────
 
-long diasDesdeCivil(int y, unsigned m, unsigned d) {  // algoritmo de Howard Hinnant
+
+long diasDesdeCivil(int y, unsigned m, unsigned d) {
     y -= m <= 2;
     const long era = (y >= 0 ? y : y - 399) / 400;
     const unsigned yoe = static_cast<unsigned>(y - era * 400);
@@ -201,11 +201,11 @@ void civilDesdeDias(long z, int& y, int& m, int& d) {
     y = static_cast<int>(yy + (m <= 2));
 }
 
-int diaSemanaDe(long dias) { return static_cast<int>((((dias % 7) + 7) + 3) % 7); }  // 0 = lunes (1970-01-01 fue jueves)
+int diaSemanaDe(long dias) { return static_cast<int>((((dias % 7) + 7) + 3) % 7); }
 
 bool bisiesto(int a) { return a % 4 == 0 && (a % 100 != 0 || a % 400 == 0); }
 
-std::string fechaLarga(long dias) {  // «martes 10 de noviembre de 2026»
+std::string fechaLarga(long dias) {
     int y, m, d;
     civilDesdeDias(dias, y, m, d);
     return std::string(DIAS[diaSemanaDe(dias)]) + " " + std::to_string(d) + " de " + MESES[m - 1] + " de " + std::to_string(y);
@@ -218,7 +218,7 @@ long hoyEn(Contexto& ctx) {
 
 std::mutex& mutexZona() { static std::mutex m; return m; }
 
-// ───────────────────────── Números dichos en palabras ─────────────────────────
+
 
 const std::unordered_map<std::string, int> UNI = {
     {"cero", 0}, {"un", 1}, {"uno", 1}, {"una", 1}, {"dos", 2}, {"tres", 3}, {"cuatro", 4}, {"cinco", 5}, {"seis", 6},
@@ -267,11 +267,11 @@ bool leerNumero(const std::vector<std::string>& t, size_t i, long long& valor, s
     return true;
 }
 
-std::string palabrasADigitos(const std::string& t) {  // «quince por ocho» -> «15 por 8»
+std::string palabrasADigitos(const std::string& t) {
     auto tokens = palabras(t);
     std::vector<std::string> salida;
     for (size_t i = 0; i < tokens.size();) {
-        if (tokens[i] == "ciento" && i > 0 && tokens[i - 1] == "por") {  // «por ciento» no es 100
+        if (tokens[i] == "ciento" && i > 0 && tokens[i - 1] == "por") {
             salida.push_back(tokens[i]);
             ++i;
             continue;
@@ -284,11 +284,11 @@ std::string palabrasADigitos(const std::string& t) {  // «quince por ocho» -> 
     return unir(salida, " ");
 }
 
-// ───────────────────────── Calculadora ─────────────────────────
+
 
 enum class ErrCalc { Ok, DivCero, Invalido };
 
-struct Evaluador {  // analizador descendente: + - * / ** y sqrt/cbrt, sin eval de ninguna clase
+struct Evaluador {
     const std::string& s;
     size_t i = 0;
     ErrCalc err = ErrCalc::Ok;
@@ -553,82 +553,7 @@ std::complex<double> evaluarDerivada(const Polinomio& p, std::complex<double> x)
     return valor;
 }
 
-Polinomio derivarPolinomio(const Polinomio& p) {
-    Polinomio derivada(p.size() > 1 ? p.size() - 1 : 1, 0);
-    for (size_t i = 1; i < p.size(); ++i) derivada[i - 1] = static_cast<double>(i) * p[i];
-    reducir(derivada);
-    return derivada;
-}
-
-void reducirAproximado(Polinomio& p) {
-    double escala = 0;
-    for (double coeficiente : p) escala = std::max(escala, std::fabs(coeficiente));
-    if (escala <= 1e-12) {
-        p = {0};
-        return;
-    }
-    const double tolerancia = 1e-12 * escala;
-    for (double& coeficiente : p) if (std::fabs(coeficiente) <= tolerancia) coeficiente = 0;
-    while (p.size() > 1 && p.back() == 0) p.pop_back();
-}
-
-Polinomio hacerMonico(Polinomio p) {
-    const double principal = p.back();
-    for (double& coeficiente : p) coeficiente /= principal;
-    return p;
-}
-
-Polinomio restoPolinomios(const Polinomio& dividendo, const Polinomio& divisor) {
-    if (divisor.empty() || divisor.size() > dividendo.size()) return dividendo;
-    Polinomio resto = dividendo;
-    for (size_t paso = resto.size() - divisor.size() + 1; paso > 0; --paso) {
-        const size_t desplazamiento = paso - 1;
-        const size_t indice = desplazamiento + divisor.size() - 1;
-        const double factor = resto[indice] / divisor.back();
-        for (size_t j = 0; j < divisor.size(); ++j)
-            resto[desplazamiento + j] -= factor * divisor[j];
-    }
-    if (resto.size() >= divisor.size()) resto.resize(divisor.size() - 1);
-    if (resto.empty()) resto = {0};
-    reducirAproximado(resto);
-    return resto;
-}
-
-Polinomio maximoComunDivisor(Polinomio a, Polinomio b) {
-    a = hacerMonico(std::move(a));
-    b = hacerMonico(std::move(b));
-    for (size_t iteracion = 0; iteracion < GRADO_POLINOMIO_MAX && !(b.size() == 1 && b[0] == 0); ++iteracion) {
-        Polinomio resto = restoPolinomios(a, b);
-        if (resto.size() == 1 && resto[0] == 0) return b;
-        a = std::move(b);
-        b = hacerMonico(std::move(resto));
-    }
-    return {1};
-}
-
-std::optional<Polinomio> dividirPolinomios(const Polinomio& dividendo, const Polinomio& divisor) {
-    if (divisor.empty() || divisor.back() == 0 || dividendo.size() < divisor.size()) return std::nullopt;
-    Polinomio resto = dividendo;
-    Polinomio cociente(dividendo.size() - divisor.size() + 1, 0);
-    for (size_t paso = cociente.size(); paso > 0; --paso) {
-        const size_t desplazamiento = paso - 1;
-        const size_t indice = desplazamiento + divisor.size() - 1;
-        const double factor = resto[indice] / divisor.back();
-        cociente[desplazamiento] = factor;
-        for (size_t j = 0; j < divisor.size(); ++j)
-            resto[desplazamiento + j] -= factor * divisor[j];
-    }
-    resto.resize(std::min(resto.size(), divisor.size() - 1));
-    if (resto.empty()) resto = {0};
-    double escala = 0, error = 0;
-    for (double c : dividendo) escala = std::max(escala, std::fabs(c));
-    for (double c : resto) error = std::max(error, std::fabs(c));
-    if (error > 1e-10 * std::max(1.0, escala)) return std::nullopt;
-    reducirAproximado(cociente);
-    return cociente;
-}
-
-bool resolverRaicesSimples(const Polinomio& p, std::vector<std::complex<double>>& raices) {
+bool resolverRaices(const Polinomio& p, std::vector<std::complex<double>>& raices) {
     const size_t grado = p.size() - 1;
     if (grado == 0 || std::fabs(p.back()) < std::numeric_limits<double>::min()) return false;
     double radio = 1;
@@ -650,8 +575,12 @@ bool resolverRaicesSimples(const Polinomio& p, std::vector<std::complex<double>>
         double maxCambio = 0;
         for (size_t i = 0; i < grado; ++i) {
             const std::complex<double> derivada = evaluarDerivada(p, raices[i]);
-            if (std::abs(derivada) < 1e-24) return false;
-            const std::complex<double> correccionNewton = evaluarPolinomio(p, raices[i]) / derivada;
+            const std::complex<double> valor = evaluarPolinomio(p, raices[i]);
+            if (std::abs(derivada) < 1e-24) {
+                if (std::abs(valor) <= 1e-8 * (1 + std::abs(raices[i]))) continue;
+                return false;
+            }
+            const std::complex<double> correccionNewton = valor / derivada;
             std::complex<double> sumaInversa(0, 0);
             for (size_t j = 0; j < grado; ++j) {
                 if (i == j) continue;
@@ -683,45 +612,20 @@ bool resolverRaicesSimples(const Polinomio& p, std::vector<std::complex<double>>
             promedio += raices[fin++];
         }
         if (fin > i + 1) {
-            promedio /= static_cast<double>(fin - i);
+            const double multiplicidad = static_cast<double>(fin - i);
+            promedio /= multiplicidad;
+            for (int refinamiento = 0; refinamiento < 20; ++refinamiento) {
+                const std::complex<double> derivada = evaluarDerivada(p, promedio);
+                if (std::abs(derivada) < 1e-24) break;
+                const std::complex<double> correccion = multiplicidad * evaluarPolinomio(p, promedio) / derivada;
+                if (!std::isfinite(correccion.real()) || !std::isfinite(correccion.imag())) break;
+                promedio -= correccion;
+                if (std::abs(correccion) <= 1e-12 * (1 + std::abs(promedio))) break;
+            }
             for (size_t j = i; j < fin; ++j) raices[j] = promedio;
         }
         i = fin;
     }
-    return true;
-}
-
-bool resolverRaices(const Polinomio& p, std::vector<std::complex<double>>& raices) {
-    const Polinomio divisorComun = maximoComunDivisor(p, derivarPolinomio(p));
-    if (divisorComun.size() == 1) return resolverRaicesSimples(p, raices);
-
-    auto parteSinRepeticiones = dividirPolinomios(p, divisorComun);
-    if (!parteSinRepeticiones || !resolverRaicesSimples(*parteSinRepeticiones, raices)) return false;
-
-    std::vector<std::complex<double>> raicesConMultiplicidad;
-    raicesConMultiplicidad.reserve(p.size() - 1);
-    for (const auto& raiz : raices) {
-        Polinomio derivada = p;
-        size_t multiplicidad = 0;
-        while (true) {
-            const double escala = [&] {
-                double valor = 0, potencia = 1;
-                for (double coeficiente : derivada) {
-                    valor += std::fabs(coeficiente) * potencia;
-                    potencia *= std::abs(raiz);
-                }
-                return valor;
-            }();
-            if (std::abs(evaluarPolinomio(derivada, raiz)) > 1e-7 * (1 + escala)) break;
-            ++multiplicidad;
-            if (derivada.size() == 1) break;
-            derivada = derivarPolinomio(derivada);
-        }
-        if (multiplicidad == 0) return false;
-        raicesConMultiplicidad.insert(raicesConMultiplicidad.end(), multiplicidad, raiz);
-    }
-    if (raicesConMultiplicidad.size() != p.size() - 1) return false;
-    raices = std::move(raicesConMultiplicidad);
     return true;
 }
 
@@ -756,11 +660,32 @@ std::optional<Resultado> resolverEcuacion(const std::string& cuerpo, Contexto& c
     return res(respuesta, "calculadora");
 }
 
+std::string ecuacionHablada(const std::string& texto) {
+    std::string e = palabrasADigitos(sinRelleno(normCalc(texto)));
+    e = reemplazar(e, R"RX(\b(?:la )?(?:ecuacion|polinomio)\b)RX", "");
+    e = reemplazar(e, R"RX(\bresuelve\b|\bresolver\b|\bsoluciona\b|\bsolucionar\b|\bencuentra\b|\bhalla\b|\bcalcula\b|\bcalcular\b|\bcalculame\b)RX", "");
+    e = reemplazar(e, R"RX(\bequis\b)RX", "x");
+    e = reemplazar(e, R"RX(\bal cuadrado\b)RX", "^2");
+    e = reemplazar(e, R"RX(\bal cubo\b)RX", "^3");
+    e = reemplazar(e, R"RX(\belevado a\b)RX", "^");
+    e = reemplazar(e, R"RX(\b(?:mas|por mas)\b)RX", "+");
+    e = reemplazar(e, R"RX(\bmenos\b)RX", "-");
+    e = reemplazar(e, R"RX(\b(?:por|multiplicado por|veces)\b)RX", "*");
+    e = reemplazar(e, R"RX(\b(?:dividido entre|entre|dividido por)\b)RX", "/");
+    e = reemplazar(e, R"RX(\bigual(?: a)?\b)RX", "=");
+    e = reemplazar(e, R"RX(\b(?:la|el)\b)RX", "");
+    e = std::regex_replace(e, std::regex(R"RX(\s+)RX"), "");
+    return e;
+}
+
 const std::set<std::string> PALABRAS_OPERACION = {"por", "mas", "menos", "entre", "dividido", "multiplicado", "elevado", "a", "la",
                                                   "coma", "ciento", "cuadrado", "cubo", "al", "de", "veces"};
 
 std::optional<Resultado> calculadora(const std::string& texto, const std::string&, Contexto& ctx) {
     const std::string normalizada = sinRelleno(normCalc(texto));
+    const std::string hablada = ecuacionHablada(texto);
+    if (hablada.find('=') != std::string::npos && hablada.find('x') != std::string::npos)
+        if (auto r = resolverEcuacion(hablada, ctx)) return r;
     std::smatch ecuacion;
     static const std::regex comandoEcuacion(R"RX(^(?:(?:resuelve|resolver|soluciona|solucionar|encuentra|halla|calcula|calcular|calculame)\s+(?:(?:la|el)\s+)?(?:(?:ecuacion|polinomio)\s+)?)(.+)$)RX");
     if (std::regex_match(normalizada, ecuacion, comandoEcuacion)) {
@@ -775,7 +700,7 @@ std::optional<Resultado> calculadora(const std::string& texto, const std::string
     std::string cuerpo;
     if (std::regex_search(r, m, trigger)) {
         cuerpo = m[1];
-    } else {  // sin verbo, solo si TODA la frase es una operación («15 por 8»)
+    } else {
         cuerpo = r;
         auto tokens = palabras(palabrasADigitos(cuerpo));
         static const std::regex simbolo(R"RX([\d.,+\-*/^()%x]+)RX");
@@ -795,7 +720,7 @@ std::optional<Resultado> calculadora(const std::string& texto, const std::string
     return res("El resultado es " + numeroHablado(valor) + ", " + ctx.trato + ".", "calculadora");
 }
 
-// ───────────────────────── Conversión de unidades ─────────────────────────
+
 
 struct Unidad { std::string dim; double factor; std::string sing, plur; };
 std::unordered_map<std::string, Unidad> construirUnidades() {
@@ -865,7 +790,7 @@ std::optional<Resultado> conversor(const std::string& texto, const std::string&,
                    (std::fabs(r - 1) < 1e-9 ? d.sing : d.plur) + ", " + ctx.trato + ".", "conversor");
 }
 
-// ───────────────────────── Fechas ─────────────────────────
+
 
 struct Festivo { const char* clave; int mes, dia; const char* etiqueta; };
 const Festivo FESTIVOS[] = {{"navidad", 12, 25, "Navidad"}, {"nochebuena", 12, 24, "Nochebuena"}, {"ano nuevo", 1, 1, "Año nuevo"},
@@ -959,110 +884,137 @@ std::optional<Resultado> fechas(const std::string&, const std::string& t, Contex
     return std::nullopt;
 }
 
-// ───────────────────────── Hora en el mundo ─────────────────────────
 
-const std::map<std::string, std::pair<std::string, std::string>> CIUDADES = {
-    {"tokio", {"Tokio", "Asia/Tokyo"}}, {"madrid", {"Madrid", "Europe/Madrid"}}, {"barcelona", {"Barcelona", "Europe/Madrid"}},
-    {"londres", {"Londres", "Europe/London"}}, {"paris", {"París", "Europe/Paris"}}, {"berlin", {"Berlín", "Europe/Berlin"}},
-    {"roma", {"Roma", "Europe/Rome"}}, {"amsterdam", {"Ámsterdam", "Europe/Amsterdam"}}, {"lisboa", {"Lisboa", "Europe/Lisbon"}},
-    {"moscu", {"Moscú", "Europe/Moscow"}}, {"estambul", {"Estambul", "Europe/Istanbul"}}, {"el cairo", {"El Cairo", "Africa/Cairo"}},
-    {"dubai", {"Dubái", "Asia/Dubai"}}, {"nueva delhi", {"Nueva Delhi", "Asia/Kolkata"}}, {"india", {"la India", "Asia/Kolkata"}},
-    {"pekin", {"Pekín", "Asia/Shanghai"}}, {"beijing", {"Pekín", "Asia/Shanghai"}}, {"shanghai", {"Shanghái", "Asia/Shanghai"}},
-    {"seul", {"Seúl", "Asia/Seoul"}}, {"sidney", {"Sídney", "Australia/Sydney"}}, {"sydney", {"Sídney", "Australia/Sydney"}},
-    {"nueva york", {"Nueva York", "America/New_York"}}, {"washington", {"Washington", "America/New_York"}},
-    {"miami", {"Miami", "America/New_York"}}, {"chicago", {"Chicago", "America/Chicago"}},
-    {"los angeles", {"Los Ángeles", "America/Los_Angeles"}}, {"san francisco", {"San Francisco", "America/Los_Angeles"}},
-    {"mexico", {"Ciudad de México", "America/Mexico_City"}}, {"ciudad de mexico", {"Ciudad de México", "America/Mexico_City"}},
-    {"bogota", {"Bogotá", "America/Bogota"}}, {"lima", {"Lima", "America/Lima"}}, {"caracas", {"Caracas", "America/Caracas"}},
-    {"merida venezuela", {"Mérida", "America/Caracas"}}, {"merida espana", {"Mérida", "Europe/Madrid"}},
-    {"venezuela", {"Venezuela", "America/Caracas"}},
-    {"buenos aires", {"Buenos Aires", "America/Argentina/Buenos_Aires"}}, {"santiago", {"Santiago", "America/Santiago"}},
-    {"sao paulo", {"São Paulo", "America/Sao_Paulo"}}, {"la habana", {"La Habana", "America/Havana"}},
-    {"panama", {"Panamá", "America/Panama"}}, {"quito", {"Quito", "America/Guayaquil"}}};
 
 Json obtenerJson(Contexto& ctx, const std::string& url);
+
+std::string normalizarLugar(std::string texto) {
+    texto = norm(texto);
+    texto = reemplazar(texto, R"RX(\b(?:en|de|del|la|el|los|las|ciudad|estado|provincia|departamento|region|comunidad|autonoma)\b)RX", " ");
+    return colapsar(texto);
+}
+
+bool coincideCalificador(const Json& lugar, const std::string& calificador) {
+    std::string ubicacion;
+    for (const char* campo : {"country", "admin1", "admin2", "admin3"}) {
+        const std::string valor = normalizarLugar(lugar.at(campo).texto());
+        if (!valor.empty()) ubicacion += " " + valor;
+    }
+    const std::string codigo = normalizarLugar(lugar.at("country_code").texto());
+    if (!codigo.empty()) ubicacion += " " + codigo;
+    const std::string q = normalizarLugar(calificador);
+    if (q.empty()) return false;
+    static const std::set<std::string> ignorar = {"a", "al", "de", "del", "en", "la", "las", "los", "el"};
+    std::set<std::string> palabrasUbicacion;
+    for (const std::string& palabra : palabras(ubicacion)) palabrasUbicacion.insert(palabra);
+    for (const std::string& palabra : palabras(q)) {
+        if (ignorar.count(palabra)) continue;
+        if (!palabrasUbicacion.count(palabra)) return false;
+    }
+    return true;
+}
+
+Json resultadosGeocodificacion(Contexto& ctx, const std::string& nombre) {
+    return obtenerJson(ctx, "https://geocoding-api.open-meteo.com/v1/search?name=" +
+                           urlCodificar(nombre) + "&count=100&language=es&format=json");
+}
+
+struct LugarGeografico {
+    Json lugar;
+    bool encontrado = false;
+    bool ambiguo = false;
+};
+
+LugarGeografico resolverLugar(const std::string& consulta, Contexto& ctx) {
+    const std::vector<std::string> tokens = palabras(norm(consulta));
+    Json respuestaCompleta = resultadosGeocodificacion(ctx, consulta);
+    const Json& resultadosCompletos = respuestaCompleta.at("results");
+    const std::string nombreConsulta = normalizarLugar(consulta);
+    std::vector<const Json*> exactos;
+    if (resultadosCompletos.esLista()) {
+        for (const Json& candidato : resultadosCompletos.elementos())
+            if (normalizarLugar(candidato.at("name").texto()) == nombreConsulta) exactos.push_back(&candidato);
+    }
+    if (!exactos.empty()) {
+        std::set<std::string> ubicaciones;
+        for (const Json* candidato : exactos) {
+            ubicaciones.insert(candidato->at("country_code").texto() + "|" +
+                               normalizarLugar(candidato->at("admin1").texto()));
+        }
+        return {*exactos.front(), true, ubicaciones.size() > 1};
+    }
+
+    std::set<std::string> consultadas;
+    auto buscarConCalificador = [&](const std::string& ciudad, const std::string& calificador) -> LugarGeografico {
+        if (ciudad.empty() || calificador.empty() || !consultadas.insert(ciudad).second) return {};
+        Json respuesta = resultadosGeocodificacion(ctx, ciudad);
+        const Json& resultados = respuesta.at("results");
+        if (!resultados.esLista()) return {};
+        const std::string nombreCiudad = normalizarLugar(ciudad);
+        for (const Json& candidato : resultados.elementos()) {
+            if (normalizarLugar(candidato.at("name").texto()) == nombreCiudad &&
+                coincideCalificador(candidato, calificador))
+                return {candidato, true, false};
+        }
+        return {};
+    };
+    for (size_t corte = 1; corte < tokens.size(); ++corte) {
+        LugarGeografico lugar = buscarConCalificador(unir(tokens, " ", 0, corte), unir(tokens, " ", corte));
+        if (lugar.encontrado) return lugar;
+        lugar = buscarConCalificador(unir(tokens, " ", corte), unir(tokens, " ", 0, corte));
+        if (lugar.encontrado) return lugar;
+    }
+
+    std::vector<const Json*> ubicacionesCoincidentes;
+    if (resultadosCompletos.esLista()) {
+        for (const Json& candidato : resultadosCompletos.elementos()) {
+            if (coincideCalificador(candidato, consulta)) ubicacionesCoincidentes.push_back(&candidato);
+        }
+    }
+    if (ubicacionesCoincidentes.empty() && tokens.size() == 1 &&
+        resultadosCompletos.esLista() && resultadosCompletos.size() == 1)
+        ubicacionesCoincidentes.push_back(&resultadosCompletos.at(0));
+    if (ubicacionesCoincidentes.empty()) return {};
+    std::set<std::string> identidades;
+    for (const Json* lugar : ubicacionesCoincidentes) {
+        identidades.insert(lugar->at("country_code").texto() + "|" +
+                           normalizarLugar(lugar->at("admin1").texto()));
+    }
+    return {*ubicacionesCoincidentes.front(), true, identidades.size() > 1};
+}
 
 std::optional<Resultado> horaMundial(const std::string&, const std::string& t, Contexto& ctx) {
     const std::string sr = sinRelleno(t);
     std::smatch m;
-    if (!busca(sr, R"RX(^(?:que hora es|que hora son|hora actual|la hora) en (?:la |el )?([a-z ]+)$)RX", m)) return std::nullopt;
-    std::string clave = m[1];
-    while (!clave.empty() && clave.back() == ' ') clave.pop_back();
-    auto it = CIUDADES.find(clave);
+    if (!busca(sr, R"RX(^(?:que hora es|que hora son|que hora exacta es|hora actual|la hora|dime la hora|dime la hora exacta|hora exacta) (?:en|de) (?:la |el )?(.+)$)RX", m)) return std::nullopt;
+    const std::string clave = m[1];
     std::string nombre, tz;
-    if (it != CIUDADES.end()) {
-        nombre = it->second.first;
-        tz = it->second.second;
-    } else {
-        try {
-            static const std::map<std::string, std::string> CODIGOS_PAIS = {
-                {"venezuela", "VE"}, {"espana", "ES"}, {"mexico", "MX"}, {"colombia", "CO"},
-                {"argentina", "AR"}, {"chile", "CL"}, {"peru", "PE"}, {"ecuador", "EC"},
-                {"bolivia", "BO"}, {"brasil", "BR"}, {"uruguay", "UY"}, {"paraguay", "PY"},
-                {"estados unidos", "US"}, {"canada", "CA"}, {"alemania", "DE"}, {"francia", "FR"},
-                {"italia", "IT"}, {"reino unido", "GB"}, {"portugal", "PT"}, {"panama", "PA"}};
-            std::string paisClave, codigoPais;
-            std::string ciudadClave = clave;
-            for (auto itPais = CODIGOS_PAIS.rbegin(); itPais != CODIGOS_PAIS.rend(); ++itPais) {
-                const std::string sufijo = " " + itPais->first;
-                if (clave.size() > sufijo.size() && clave.compare(clave.size() - sufijo.size(), sufijo.size(), sufijo) == 0) {
-                    paisClave = itPais->first;
-                    codigoPais = itPais->second;
-                    ciudadClave = clave.substr(0, clave.size() - sufijo.size());
-                    while (!ciudadClave.empty() && ciudadClave.back() == ' ') ciudadClave.pop_back();
-                    break;
-                }
-            }
-            std::string url = "https://geocoding-api.open-meteo.com/v1/search?name=" +
-                              urlCodificar(ciudadClave.empty() ? clave : ciudadClave) +
-                              "&count=10&language=es&format=json";
-            if (!codigoPais.empty()) url += "&countryCode=" + codigoPais;
-            Json geocodificacion = obtenerJson(ctx, url);
-            const Json& resultados = geocodificacion.at("results");
-            if (!resultados.esLista() || resultados.size() == 0)
-                return res("No encuentro «" + titulo(clave) + "». Indíqueme una ciudad o región reconocible, " + ctx.trato + ".", "hora_mundial");
-            std::vector<const Json*> coincidentes;
-            if (!codigoPais.empty()) {
-                for (const Json& resultado : resultados.elementos()) {
-                    const std::string codigo = resultado.at("country_code").texto();
-                    const std::string pais = norm(resultado.at("country").texto());
-                    if (codigo == codigoPais || pais == paisClave ||
-                        (!paisClave.empty() && pais.find(paisClave) != std::string::npos))
-                        coincidentes.push_back(&resultado);
-                }
-            }
-            const std::vector<const Json*>* candidatos = coincidentes.empty() ? nullptr : &coincidentes;
-            std::set<std::string> zonas;
-            if (candidatos) {
-                for (const Json* resultado : *candidatos) {
-                    const std::string zona = resultado->at("timezone").texto();
-                    if (!zona.empty()) zonas.insert(zona);
-                }
-            } else {
-                for (const Json& resultado : resultados.elementos()) {
-                    const std::string zona = resultado.at("timezone").texto();
-                    if (!zona.empty()) zonas.insert(zona);
-                }
-            }
-            if (zonas.size() > 1)
-                return res("«" + titulo(clave) + "» puede tener varias horas. Indíqueme una ciudad o región específica, " + ctx.trato + ".", "hora_mundial");
-            const Json* elegido = candidatos ? candidatos->at(0) : &resultados.at(0);
-            tz = elegido->at("timezone").texto();
-            nombre = elegido->at("name").texto(titulo(ciudadClave));
-            if (tz.empty() || !tzValida(tz))
-                return res("No pude determinar la zona horaria de «" + titulo(clave) + "». Indíqueme una ciudad o región específica, " + ctx.trato + ".", "hora_mundial");
-        } catch (const ErrorRed&) {
-            return res("No puedo consultar la hora de «" + titulo(clave) + "» ahora mismo. Revise la conexión e inténtelo de nuevo, " + ctx.trato + ".", "hora_mundial");
-        }
+    try {
+        LugarGeografico lugar = resolverLugar(clave, ctx);
+        if (!lugar.encontrado)
+            return res("No encuentro «" + titulo(clave) + "». Indíqueme una ciudad o región reconocible, " + ctx.trato + ".", "hora_mundial");
+        if (lugar.ambiguo)
+            return res("«" + titulo(clave) + "» existe en varios lugares. Indíqueme también el país o la región, " + ctx.trato + ".", "hora_mundial");
+        nombre = lugar.lugar.at("name").texto(titulo(clave));
+        const std::string pais = lugar.lugar.at("country").texto();
+        if (!pais.empty()) nombre += ", " + pais;
+        tz = lugar.lugar.at("timezone").texto();
+        if (tz.empty() || !tzValida(tz))
+            return res("No pude determinar la zona horaria de «" + titulo(clave) + "». Indíqueme una ciudad o región específica, " + ctx.trato + ".", "hora_mundial");
+    } catch (const ErrorRed&) {
+        return res("No puedo consultar la hora de «" + titulo(clave) + "» ahora mismo. Revise la conexión e inténtelo de nuevo, " + ctx.trato + ".", "hora_mundial");
     }
     FechaLocal aqui = fechaEn(ctx.ahora(), ctx.tz), alla = fechaEn(ctx.ahora(), tz);
     long dif = diasDesdeCivil(alla.anio, static_cast<unsigned>(alla.mes), static_cast<unsigned>(alla.dia)) -
                diasDesdeCivil(aqui.anio, static_cast<unsigned>(aqui.mes), static_cast<unsigned>(aqui.dia));
     std::string sufijo = dif > 0 ? " del día siguiente" : dif < 0 ? " del día anterior" : "";
-    return res("En " + nombre + (alla.hora % 12 == 1 ? " es la " : " son las ") + horaHablada(alla.hora, alla.minuto) + sufijo + ", " + ctx.trato + ".", "hora_mundial");
+    char relojExacto[6];
+    std::snprintf(relojExacto, sizeof relojExacto, "%02d:%02d", alla.hora, alla.minuto);
+    return res("En " + nombre + " son las " + horaHablada(alla.hora, alla.minuto) +
+               " (hora exacta " + relojExacto + ")" + sufijo + ", " + ctx.trato + ".", "hora_mundial");
 }
 
-// ───────────────────────── Temporizador ─────────────────────────
+
 
 std::optional<long> duracion(std::string p) {
     double seg = 0;
@@ -1105,17 +1057,31 @@ std::optional<Resultado> temporizador(const std::string&, const std::string& t, 
     return r;
 }
 
-// ───────────────────────── Azar y decisiones ─────────────────────────
+
 
 int aleatorio(Contexto& ctx, int a, int b) { return std::uniform_int_distribution<int>(a, b)(ctx.rng); }
+
+int cantidadLimitada(const std::string& texto, int maximo) {
+    const size_t primero = texto.find_first_not_of('0');
+    if (primero == std::string::npos) return 0;
+    const std::string cifras = texto.substr(primero);
+    const std::string limite = std::to_string(maximo);
+    if (cifras.size() > limite.size() || (cifras.size() == limite.size() && cifras > limite))
+        return maximo + 1;
+    return std::stoi(cifras);
+}
 
 std::optional<Resultado> azar(const std::string&, const std::string& t, Contexto& ctx) {
     const std::string p = palabrasADigitos(sinRelleno(t));
     const std::string& u = ctx.trato;
     std::smatch m;
     if (busca(p, R"RX(^(?:tira|lanza|echa|tirame|lanzame)\s+(?:(\d+)\s+)?(?:un\s+|1\s+)?dados?(?:\s+de\s+(\d+)\s+caras)?$)RX", m)) {
-        int n = m[1].matched ? std::stoi(m[1]) : 1, caras = m[2].matched ? std::stoi(m[2]) : 6;
-        if (n < 1 || n > 20 || caras < 2 || caras > 1000) return std::nullopt;
+        const int n = m[1].matched ? cantidadLimitada(m[1], 10) : 1;
+        const int caras = m[2].matched ? cantidadLimitada(m[2], 1000) : 6;
+        if (n > 10) return res("No puedo tirar más de 10 dados a la vez, " + u + ".", "azar");
+        if (n < 1) return res("Debe indicarme una cantidad de dados entre 1 y 10, " + u + ".", "azar");
+        if (caras < 2 || caras > 1000)
+            return res("Cada dado debe tener entre 2 y 1000 caras, " + u + ".", "azar");
         std::vector<int> tiradas;
         int suma = 0;
         for (int i = 0; i < n; ++i) { tiradas.push_back(aleatorio(ctx, 1, caras)); suma += tiradas.back(); }
@@ -1124,7 +1090,15 @@ std::optional<Resultado> azar(const std::string&, const std::string& t, Contexto
         for (size_t i = 0; i < tiradas.size(); ++i) lista += (i ? ", " : "") + std::to_string(tiradas[i]);
         return res("Han salido " + lista + "; suman " + std::to_string(suma) + ", " + u + ".", "azar");
     }
-    if (coincide(p, R"RX(^(?:tira|lanza|echa|tirame)\s+(?:una\s+|1\s+)?moneda$|^cara o cruz$|^cara o sello$)RX"))
+    if (busca(p, R"RX(^(?:tira|lanza|echa|tirame|lanzame)\s+(?:(\d+)\s+)?(?:una?\s+)?monedas?$)RX", m)) {
+        const int cantidad = m[1].matched ? cantidadLimitada(m[1], 1) : 1;
+        if (cantidad > 1)
+            return res("Solo puedo lanzar una moneda a la vez; no puedo lanzar más de una, " + u + ".", "azar");
+        if (cantidad < 1)
+            return res("Debe indicarme que lance una moneda, " + u + ".", "azar");
+        return res(std::string(aleatorio(ctx, 0, 1) ? "Cara" : "Cruz") + ", " + u + ".", "azar");
+    }
+    if (coincide(p, R"RX(^cara o cruz$|^cara o sello$)RX"))
         return res(std::string(aleatorio(ctx, 0, 1) ? "Cara" : "Cruz") + ", " + u + ".", "azar");
     if (busca(p, R"RX(^(?:dame |dime )?(?:(?:un|1) )?numero (?:al azar|aleatorio) (?:entre|del) (\d+) (?:y|al|a) (\d+)$)RX", m)) {
         int a = std::stoi(m[1]), b = std::stoi(m[2]);
@@ -1146,7 +1120,7 @@ std::optional<Resultado> azar(const std::string&, const std::string& t, Contexto
     return std::nullopt;
 }
 
-// ───────────────────────── Charla ─────────────────────────
+
 
 const std::vector<std::string> CHISTES = {
     "¿Por qué los programadores confunden Halloween con Navidad? Porque 31 de octubre es igual a 25 de diciembre, en octal.",
@@ -1196,8 +1170,7 @@ std::optional<Resultado> charla(const std::string&, const std::string& t, Contex
     const std::string& u = ctx.trato;
     if (coincide(p, R"RX(^(?:quien eres|que eres|como te llamas|cual es tu nombre|presentate))RX"))
         return res("Soy Nix. Puedo organizar sus tareas y notas, recordarle compromisos y recomendarle qué priorizar según su agenda. "
-                   "También puedo hacer cálculos y conversiones, ayudar con fechas y clima, consultar Wikipedia y conversar por voz. "
-                   "Si conecta un cerebro de IA, puedo ayudarle además con preguntas abiertas y comparaciones.", "charla");
+                   "También puedo hacer cálculos y conversiones, ayudar con fechas y clima, consultar Wikipedia y conversar por voz.", "charla");
     if (coincide(p, R"RX(^(?:quien te (?:creo|hizo|programo|construyo)|quien es tu creador))RX"))
         return res("Fui construido por usted, " + u + ", aunque debo admitir que yo me encargo de que funcione.", "charla");
     if (coincide(p, R"RX(^(?:como estas|que tal estas|como te encuentras|como te va|estas bien))RX"))
@@ -1212,15 +1185,14 @@ std::optional<Resultado> charla(const std::string&, const std::string& t, Contex
     if (coincide(p, R"RX(^(?:estado de los sistemas|diagnostico|informe de estado|estado del sistema|como van los sistemas|estas en linea|estas ahi))RX")) {
         EstadoSistema e = ctx.estado ? ctx.estado() : EstadoSistema{};
         std::string r = "Todos los sistemas operativos, " + u + ". Tengo " + plural(e.tareas, "tarea pendiente", "tareas pendientes") + " y " +
-                        plural(e.notas, "nota guardada", "notas guardadas") + ". Mi cerebro en la nube está " +
-                        (e.nube ? "conectado (" + e.proveedor + ")." : "desconectado; trabajo con mis propios recursos.") +
-                        " Llevo " + plural(e.minutos, "minuto", "minutos") + " en línea.";
+                        plural(e.notas, "nota guardada", "notas guardadas") + ". Llevo " +
+                        plural(e.minutos, "minuto", "minutos") + " en línea.";
         return res(r, "charla");
     }
     return std::nullopt;
 }
 
-// ───────────────────────── Internet: clima y Wikipedia ─────────────────────────
+
 
 Json obtenerJson(Contexto& ctx, const std::string& url) {
     RespuestaHttp r = ctx.http("GET", url, "", {"Accept: application/json"}, 8);
@@ -1243,46 +1215,22 @@ std::string grados(double x) { return numeroHablado(std::round(x)) + " grados"; 
 std::string porcentaje(const Json& j) { return std::to_string(static_cast<long long>(std::llround(j.numero()))) + " por ciento"; }
 
 Resultado consultarClima(const std::string& ciudad, int dia, Contexto& ctx) {
-    static const std::map<std::string, std::string> CODIGOS_PAIS_CLIMA = {
-        {"venezuela", "VE"}, {"espana", "ES"}, {"mexico", "MX"}, {"colombia", "CO"},
-        {"argentina", "AR"}, {"chile", "CL"}, {"peru", "PE"}, {"ecuador", "EC"},
-        {"bolivia", "BO"}, {"brasil", "BR"}, {"uruguay", "UY"}, {"paraguay", "PY"},
-        {"estados unidos", "US"}, {"canada", "CA"}, {"alemania", "DE"}, {"francia", "FR"},
-        {"italia", "IT"}, {"reino unido", "GB"}, {"portugal", "PT"}, {"panama", "PA"}};
-    std::string consulta = norm(ciudad);
-    std::string codigoPais;
-    for (auto it = CODIGOS_PAIS_CLIMA.rbegin(); it != CODIGOS_PAIS_CLIMA.rend(); ++it) {
-        const std::string sufijo = " " + it->first;
-        if (consulta.size() > sufijo.size() && consulta.compare(consulta.size() - sufijo.size(), sufijo.size(), sufijo) == 0) {
-            codigoPais = it->second;
-            consulta.erase(consulta.size() - sufijo.size());
-            while (!consulta.empty() && consulta.back() == ' ') consulta.pop_back();
-            break;
-        }
-    }
-    std::replace(consulta.begin(), consulta.end(), ',', ' ');
-    consulta = colapsar(consulta);
-    std::string url = "https://geocoding-api.open-meteo.com/v1/search?name=" + urlCodificar(consulta) +
-                      "&count=10&language=es&format=json";
-    if (!codigoPais.empty()) url += "&countryCode=" + codigoPais;
-    Json g = obtenerJson(ctx, url);
-    const Json& resultados = g.at("results");
-    if (!resultados.esLista() || resultados.size() == 0)
+    LugarGeografico seleccion = resolverLugar(ciudad, ctx);
+    if (!seleccion.encontrado)
         return res("Me temo que no encuentro «" + ciudad + "» en mi mapa, " + ctx.trato + ".", "clima");
-    const Json* lugar = nullptr;
-    if (!codigoPais.empty()) {
-        for (const Json& candidato : resultados.elementos())
-            if (candidato.at("country_code").texto() == codigoPais) { lugar = &candidato; break; }
-    }
-    if (!lugar) lugar = &resultados.at(0);
+    if (seleccion.ambiguo)
+        return res("«" + titulo(ciudad) + "» existe en varios lugares. Indíqueme también el país o la región para consultar el clima correcto, " + ctx.trato + ".", "clima");
+    const Json& lugar = seleccion.lugar;
     char coord[96];
-    std::snprintf(coord, sizeof coord, "latitude=%.4f&longitude=%.4f", lugar->at("latitude").numero(), lugar->at("longitude").numero());
+    std::snprintf(coord, sizeof coord, "latitude=%.4f&longitude=%.4f", lugar.at("latitude").numero(), lugar.at("longitude").numero());
     Json f = obtenerJson(ctx, std::string("https://api.open-meteo.com/v1/forecast?") + coord +
                                   "&timezone=auto&forecast_days=3&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m"
                                   "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max");
     const Json &d = f.at("daily"), &c = f.at("current");
     if (d.esNulo() || c.esNulo()) throw ErrorRed("respuesta incompleta");
-    const std::string nombre = lugar->at("name").texto(ciudad);
+    std::string nombre = lugar.at("name").texto(ciudad);
+    const std::string pais = lugar.at("country").texto();
+    if (!pais.empty()) nombre += ", " + pais;
     const Json& lluvia = d.at("precipitation_probability_max").at(static_cast<size_t>(dia));
     const double maxima = d.at("temperature_2m_max").at(static_cast<size_t>(dia)).numero();
     if (dia == 0) {
@@ -1335,7 +1283,7 @@ std::optional<Resultado> clima(const std::string& texto, const std::string& t, C
     if (!coincide(p, CLIMA_RE) || coincide(p, R"RX(^(?:recuerdame|agenda|anota))RX")) return std::nullopt;
     int dia = p.find("pasado manana") != std::string::npos ? 2 : coincide(p, R"RX(\bmanana\b)RX") ? 1 : 0;
     std::string ciudad = ctx.ciudad;
-    if (busca(p, R"RX(\ben ((?:la |el |los |las )?[a-z]+(?: [a-z]+){0,3}?)(?: (?:hoy|manana|pasado manana|ahora|esta semana)|$))RX", m)) ciudad = m[1];
+    if (busca(p, R"RX(\ben ((?:la |el |los |las )?[a-z]+(?: [a-z]+){0,7}?)(?: (?:hoy|manana|pasado manana|ahora|esta semana)|$))RX", m)) ciudad = m[1];
     ciudad = reemplazar(ciudad, R"RX(^(?:la |el |los |las ))RX", "");
     if (ciudad.empty()) {
         mctx->esperandoCiudad = true;
@@ -1345,13 +1293,13 @@ std::optional<Resultado> clima(const std::string& texto, const std::string& t, C
     return consultarClima(ciudad, dia, ctx);
 }
 
-// ───────────────────────── Wikipedia ─────────────────────────
+
 
 std::string limpiarExtracto(const std::string& s) {
     return colapsar(std::regex_replace(s, rx(R"RX(\s*\([^)]*\))RX"), ""));
 }
 
-bool iniciaOracion(const std::string& s, size_t i) {  // mayúscula, dígito o comillas: empieza otra oración
+bool iniciaOracion(const std::string& s, size_t i) {
     if (i >= s.size()) return false;
     unsigned char c = static_cast<unsigned char>(s[i]);
     if (std::isupper(c) || std::isdigit(c) || c == '"' || c == '\'') return true;
@@ -1397,9 +1345,9 @@ std::optional<Resultado> wikiContinuar(const std::string&, const std::string& t,
     return leerOraciones(ctx, w.titulo, std::vector<std::string>(w.oraciones), w.pos);
 }
 
-}  // namespace
+}
 
-// ───────────────────────── API pública ─────────────────────────
+
 
 std::string norm(const std::string& s) {
     std::string t = quitarAcentos(s);
@@ -1481,7 +1429,7 @@ std::optional<Resultado> manejar(const std::string& texto, Contexto& ctx, bool l
             return res("No logro completar esa consulta ahora mismo, " + ctx.trato + ". Revise la conexión a internet.", h.nombre);
         }
     }
-    if (!localEntiende) return wikipedia(texto, ctx);  // preguntas de conocimiento general
+    if (!localEntiende) return wikipedia(texto, ctx);
     return std::nullopt;
 }
 
@@ -1511,4 +1459,4 @@ ConsejoClima consejoClimaLocal(Contexto& ctx, int dia) {
     return ConsejoClima{};
 }
 
-}  // namespace habilidades
+}
