@@ -8,3 +8,7 @@
 /datos/
 .DS_Store
 .env
+
+build/
+.DS_Store
+.env
