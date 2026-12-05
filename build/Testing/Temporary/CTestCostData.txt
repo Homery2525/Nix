@@ -1,0 +1,7 @@
+tests_fase1 19 0.0598784
+tests_fase2 19 0.00933648
+tests 19 0.0124781
+tests_closet 19 0.00934516
+tests_servidor 18 0.0229618
+tests_api 18 0.0308801
+---

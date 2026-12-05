@@ -1,0 +1,16 @@
+services:
+  nix:
+    build: .
+    container_name: nix
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${JARVIS_PORT:-8080}:8080"   # solo accesible desde su propio equipo
+    environment:
+      TZ: ${TZ:-UTC}                              # el navegador envía su zona y la reemplaza al abrir la página
+      JARVIS_TRATO: ${JARVIS_TRATO:-señor}
+      JARVIS_CIUDAD: ${JARVIS_CIUDAD:-}
+    volumes:
+      - nix_datos:/data                           # tareas, notas, closet y ajustes: sobreviven a reinicios y actualizaciones
+
+volumes:
+  nix_datos:
