@@ -1,8 +1,0 @@
-{
-	"InstallScripts" : 
-	[
-		"/Users/danielalejandrouzcateguivillamizar/Documents/Nix_D/files/nix_fase6/build/cmake_install.cmake",
-		"/Users/danielalejandrouzcateguivillamizar/Documents/Nix_D/files/nix_fase6/build/_deps/designar-build/cmake_install.cmake"
-	],
-	"Parallel" : false
-}
