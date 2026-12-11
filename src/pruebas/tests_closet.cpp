@@ -44,7 +44,12 @@ int main() {
         CHECK(closet::categoriaDePalabra("camisa") == "superior");
         CHECK(closet::categoriaDePalabra("pantalones") == "inferior");
         CHECK(closet::categoriaDePalabra("zapatos") == "calzado");
+        CHECK(closet::categoriaDePalabra("tacón") == "calzado");
+        CHECK(closet::categoriaDePalabra("tacones") == "calzado");
         CHECK(closet::categoriaDePalabra("chaqueta") == "abrigo");
+        CHECK(closet::categoriaDePalabra("suéteres") == "abrigo");
+        CHECK(closet::categoriaDePalabra("hoodies") == "abrigo");
+        CHECK(closet::categoriaDePalabra("sweater") == "abrigo");
         CHECK(closet::categoriaDePalabra("mesa").empty());
         CHECK(closet::colorDePalabra("blanca") == "blanco");
         CHECK(closet::colorDePalabra("azules") == "azul");
@@ -139,9 +144,17 @@ int main() {
         CHECK(g2.intencion == Intencion::GuardarPrenda && g2.entidades.prenda.nombre == "zapatos negros");
         CHECK(g2.entidades.prenda.categoria == "calzado" && g2.entidades.prenda.estilo == "informal");
 
+        auto tacones = nlu.analizar("guarda mis tacones negros, son formales", AHORA());
+        CHECK(tacones.intencion == Intencion::GuardarPrenda && tacones.entidades.prenda.categoria == "calzado");
+        CHECK(tacones.entidades.prenda.nombre == "tacones negros" && tacones.entidades.prenda.estilo == "formal");
+
         auto g3 = nlu.analizar("guarda mi Pantalón de lino beige", AHORA());
         CHECK(g3.intencion == Intencion::GuardarPrenda && g3.entidades.prenda.nombre == "Pantalón de lino beige");
         CHECK(g3.entidades.prenda.estilo.empty() && g3.entidades.prenda.color == "beige");
+        for (const std::string& prenda : {"suéter negro", "hoodie azul", "chaqueta gris", "abrigo rojo"}) {
+            auto guardada = nlu.analizar("guarda mi " + prenda + " formal", AHORA());
+            CHECK(guardada.intencion == Intencion::GuardarPrenda && guardada.entidades.prenda.categoria == "abrigo");
+        }
 
         CHECK(nlu.analizar("guarda que me gusta la camisa azul", AHORA()).intencion != Intencion::GuardarPrenda);
         CHECK(nlu.analizar("anota que mi camisa favorita es la azul", AHORA()).intencion == Intencion::CrearNota);
@@ -183,9 +196,11 @@ int main() {
         alta("Pantalón azul", "inferior", "azul", "formal");
         alta("Pantalón gris", "inferior", "gris", "formal");
         alta("Zapatos negros", "calzado", "negro", "formal");
+        alta("Tacones negros", "calzado", "negro", "formal");
         alta("Tenis rojos", "calzado", "rojo", "informal");
         alta("Camiseta roja", "superior", "rojo", "informal");
         alta("Chaqueta gris", "abrigo", "gris", "formal");
+        alta("Vestido negro", "vestido", "negro", "formal");
 
         Outfit f = armarOutfit(c, "formal");
         CHECK(f.completo() && f.faltantes.empty());
@@ -197,6 +212,9 @@ int main() {
 
         Outfit blanca = armarOutfit(c, "formal", "blanco");
         CHECK(blanca.superior->nombre() == "Camisa blanca");
+
+        Outfit conVestido = armarOutfit(c, "formal", "", false, true);
+        CHECK(conVestido.vestido && conVestido.calzado && conVestido.calzado->nombre() == "Tacones negros");
 
         Outfit frio = armarOutfit(c, "formal", "", true);
         CHECK(frio.abrigo && frio.abrigo->nombre() == "Chaqueta gris");
@@ -214,6 +232,17 @@ int main() {
 
         Outfit sinFiltro = armarOutfit(c, "");
         CHECK(sinFiltro.completo());
+    }
+
+    {
+        Asistente a;
+        std::string error;
+        CHECK(a.agregarPrenda("Camisa azul", "superior", "azul", "formal", error).has_value());
+        CHECK(a.agregarPrenda("Camisa blanca", "superior", "blanco", "formal", error).has_value());
+        const Outfit primera = a.outfitPara("formal");
+        const Outfit segunda = a.outfitPara("formal");
+        CHECK(primera.superior && segunda.superior &&
+              primera.superior->nombre() != segunda.superior->nombre());
     }
 
     {

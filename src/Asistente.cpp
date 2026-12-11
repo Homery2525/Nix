@@ -30,6 +30,23 @@ std::string nombreCategoria(const std::string& c) {
     return c == "superior" ? "parte de arriba" : c == "inferior" ? "parte de abajo" : c;
 }
 
+std::string personaDeCumpleanos(const std::string& normalizado) {
+    if (texto::contiene(normalizado, "mi cumpleanos") || texto::contiene(normalizado, "mi cumple") ||
+        texto::contiene(normalizado, "cumpleanos del usuario"))
+        return "usuario";
+    static const std::vector<std::string> relaciones = {
+        "mejor amigo", "mejor amiga", "abuelo", "abuela", "primo", "prima", "tio", "tia",
+        "mama", "madre", "papa", "padre", "hermana", "hermano", "hija", "hijo", "pareja",
+        "esposa", "esposo", "novia", "novio", "amigo", "amiga"};
+    for (const std::string& relacion : relaciones) {
+        if (texto::contiene(normalizado, "cumpleanos de mi " + relacion) ||
+            texto::contiene(normalizado, "mi " + relacion + " cumple") ||
+            texto::contiene(normalizado, "cuando cumple mi " + relacion))
+            return relacion;
+    }
+    return "";
+}
+
 std::string horaHablada(int h24, int min) {
     int h12 = h24 % 12 == 0 ? 12 : h24 % 12;
     std::string s = std::to_string(h12);
@@ -201,6 +218,16 @@ std::string Asistente::crearNota(const Entidades& e) {
     if (palabras.size() > 4) titulo += "…";
 
     std::string norm = texto::normalizar(e.asunto), categoria = "General";
+    std::string tituloNota = titulo;
+    const std::string cumpleanos = personaDeCumpleanos(norm);
+    if (!cumpleanos.empty()) {
+        categoria = "Contexto personal";
+        tituloNota = "Cumpleaños: " + cumpleanos;
+        std::vector<int> anteriores;
+        for (const Nota& nota : repo_.notas())
+            if (nota.categoria() == categoria && nota.titulo() == tituloNota) anteriores.push_back(nota.id());
+        for (int id : anteriores) repo_.eliminarNota(id);
+    }
     for (const char* k : {"mi mama", "mi madre", "mi papa", "mi padre", "mi hermana", "mi hermano",
                           "mi hija", "mi hijo", "mi pareja", "mi esposa", "mi esposo", "mi novia",
                           "mi novio", "mi amigo", "mi amiga", "mi mejor amigo", "mi mejor amiga",
@@ -215,7 +242,7 @@ std::string Asistente::crearNota(const Entidades& e) {
         if (categoria == "General" && texto::contiene(norm, k)) { categoria = "Preferencias"; break; }
     for (const char* k : {"parcial", "examen", "clase", "universidad", "ula", "profesor", "tarea", "proyecto"})
         if (categoria == "General" && texto::contiene(norm, k)) { categoria = "Universidad"; break; }
-    repo_.agregarNota(Nota(titulo, e.asunto, categoria));
+    repo_.agregarNota(Nota(tituloNota, e.asunto, categoria));
     return (turno_++ % 2 ? "Anotado, " : "Muy bien, ") + usuario_ + ". Lo he guardado en " + categoria + ": " + e.asunto + ".";
 }
 
@@ -229,6 +256,49 @@ std::optional<std::string> Asistente::recordarPersona(const std::string& frase) 
         {"hija", "hija"}, {"hijo", "hijo"}, {"pareja", "pareja"}, {"esposa", "esposa"},
         {"esposo", "esposo"}, {"novia", "novia"}, {"novio", "novio"}, {"amigo", "amigo"},
         {"amiga", "amiga"}};
+    const bool preguntaCumpleanos =
+        (texto::contiene(normalizado.s, "cumpleanos") || texto::contiene(normalizado.s, "cuando cumple")) &&
+        (texto::contiene(normalizado.s, "cuando") || texto::contiene(normalizado.s, "fecha"));
+    if (preguntaCumpleanos) {
+        const std::string persona = personaDeCumpleanos(normalizado.s);
+        if (!persona.empty()) {
+            const std::string titulo = "Cumpleaños: " + persona;
+            for (const Nota& nota : repo_.notas())
+                if (nota.categoria() == "Contexto personal" && nota.titulo() == titulo)
+                    return "Tengo anotado: " + nota.contenido() + ".";
+            return persona == "usuario" ? "Aún no tengo guardada la fecha de su cumpleaños."
+                                        : "Aún no tengo guardada la fecha de cumpleaños de su " + persona + ".";
+        }
+    }
+    const bool preguntaNombre = texto::contiene(normalizado.s, "nombre de mi") ||
+                                texto::contiene(normalizado.s, "como se llama mi");
+    if (preguntaNombre) {
+        for (const auto& [clave, relacion] : relaciones) {
+            if (!texto::contiene(normalizado.s, "mi " + clave)) continue;
+            const std::string prefijo = texto::normalizar("persona: " + relacion);
+            std::vector<const Nota*> candidatas;
+            for (const Nota& nota : repo_.notas()) {
+                if (nota.categoria() != "Contexto personal" ||
+                    texto::normalizar(nota.titulo()).compare(0, prefijo.size(), prefijo) != 0)
+                    continue;
+                candidatas.push_back(&nota);
+            }
+            if (candidatas.empty()) return "Aún no tengo guardado el nombre de su " + relacion + ".";
+            std::string respuesta = candidatas.size() == 1 ? "El nombre de su " + relacion + " es "
+                                                             : "Tengo guardados estos nombres de su " + relacion + ": ";
+            for (size_t i = 0; i < candidatas.size(); ++i) {
+                const std::string& contenido = candidatas[i]->contenido();
+                const size_t inicioNombre = contenido.find(" se llama ");
+                if (inicioNombre == std::string::npos) continue;
+                std::string nombre = contenido.substr(inicioNombre + 10);
+                while (!nombre.empty() && std::string(" \t\r\n.,;:!?").find(nombre.back()) != std::string::npos)
+                    nombre.pop_back();
+                if (i) respuesta += ", ";
+                respuesta += nombre;
+            }
+            return respuesta + ".";
+        }
+    }
     static const std::vector<std::string> conectores = {" se llama ", " es "};
     std::vector<size_t> inicios = {0};
     if (normalizado.s.rfind("nix ", 0) == 0) inicios.push_back(4);
@@ -650,7 +720,7 @@ std::string Asistente::responderOutfit(const std::string& estilo, bool abrigo, c
     if (prendas.empty())
         return "Su closet está vacío, " + usuario_ + ". Guarde algunas prendas —por ejemplo «guarda mi camisa azul, es formal» o «guarda mi vestido negro formal»— "
                "y podré sugerirle qué ponerse.";
-    const Outfit o = armarOutfit(prendas, estilo, colorPreferido(), abrigo, vestido);
+    const Outfit o = armarOutfit(prendas, estilo, colorPreferido(), abrigo, vestido, outfitSecuencia_++);
     ultimoOutfit_ = o;
     const std::string cuando = !compromiso.empty() ? "su compromiso «" + compromiso + "» (" + estilo + ")"
                                                    : "algo " + estilo;

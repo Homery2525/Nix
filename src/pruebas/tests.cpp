@@ -98,6 +98,14 @@ int main() {
         CHECK(a.tareas().size() == 1 && a.tareas()[0].estiloEvento() == "informal");
         const std::string recuerdo = a.procesar("Mi mamá se llama Ana");
         CHECK(recuerdo.find("Ana") != std::string::npos);
+        const auto nombreMama = a.procesar("¿Cuál es el nombre de mi mamá?");
+        CHECK(nombreMama.find("Ana") != std::string::npos);
+        const auto guardaCumple = a.procesar("Guarda que mi cumpleaños es el 25 de abril");
+        CHECK(!a.notas().empty() && a.notas().back().categoria() == "Contexto personal");
+        const auto fechaCumple = a.procesar("¿Cuándo es mi cumpleaños?");
+        CHECK(fechaCumple.find("25 de abril") != std::string::npos);
+        a.procesar("Anota que el cumpleaños de mi mamá es el 12 de marzo");
+        CHECK(a.procesar("¿Cuándo es el cumpleaños de mi mamá?").find("12 de marzo") != std::string::npos);
         CHECK(a.notas().size() >= 1);
     }
 
@@ -123,6 +131,17 @@ int main() {
         CHECK(r.entidades.asunto == "Entregar el informe");
         std::tm t = tmLocal(r.entidades.cuando);
         CHECK(t.tm_hour == 8 && t.tm_mday == 12 && !r.entidades.horaAmbigua);
+    }
+    {
+        auto r = nlu.analizar("Agendar llamada mañana a las tres y veinticinco", AHORA());
+        std::tm t = tmLocal(r.entidades.cuando);
+        CHECK(r.intencion == Intencion::CrearTarea && r.entidades.tieneHora);
+        CHECK(t.tm_hour == 15 && t.tm_min == 25 && t.tm_mday == 12);
+    }
+    {
+        auto r = nlu.analizar("Agendar llamada para el viernes a las 23:47", AHORA());
+        std::tm t = tmLocal(r.entidades.cuando);
+        CHECK(r.intencion == Intencion::CrearTarea && t.tm_hour == 23 && t.tm_min == 47 && t.tm_mday == 16);
     }
     {
         auto r = nlu.analizar("Tengo que estudiar urgente el viernes a las tres", AHORA());

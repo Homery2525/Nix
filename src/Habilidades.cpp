@@ -1225,20 +1225,20 @@ Resultado consultarClima(const std::string& ciudad, int dia, Contexto& ctx) {
     std::snprintf(coord, sizeof coord, "latitude=%.4f&longitude=%.4f", lugar.at("latitude").numero(), lugar.at("longitude").numero());
     Json f = obtenerJson(ctx, std::string("https://api.open-meteo.com/v1/forecast?") + coord +
                                   "&timezone=auto&forecast_days=3&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m"
-                                  "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max");
+                                  "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_mean");
     const Json &d = f.at("daily"), &c = f.at("current");
     if (d.esNulo() || c.esNulo()) throw ErrorRed("respuesta incompleta");
     std::string nombre = lugar.at("name").texto(ciudad);
     const std::string pais = lugar.at("country").texto();
     if (!pais.empty()) nombre += ", " + pais;
-    const Json& lluvia = d.at("precipitation_probability_max").at(static_cast<size_t>(dia));
+    const Json& lluvia = d.at("precipitation_probability_mean").at(static_cast<size_t>(dia));
     const double maxima = d.at("temperature_2m_max").at(static_cast<size_t>(dia)).numero();
     if (dia == 0) {
         std::string t = "En " + nombre + " hay ahora " + grados(c.at("temperature_2m").numero()) + ", con sensación de " +
                         grados(c.at("apparent_temperature").numero()) + ", " + tiempoDe(static_cast<int>(c.at("weather_code").numero())) +
                         " y viento de " + numeroHablado(std::round(c.at("wind_speed_10m").numero())) + " kilómetros por hora. Hoy se esperan una máxima de " +
                         grados(d.at("temperature_2m_max").at(0).numero()) + " y una mínima de " + grados(d.at("temperature_2m_min").at(0).numero());
-        t += lluvia.esNulo() ? "." : ", con " + porcentaje(lluvia) + " de probabilidad de lluvia.";
+        t += lluvia.esNulo() ? "." : ", con una probabilidad promedio de " + porcentaje(lluvia) + " de lluvia durante el día.";
         Resultado resultado = res(t + " Eso es todo, " + ctx.trato + ".", "clima");
         resultado.probabilidadLluvia = lluvia.esNulo() ? -1 : static_cast<int>(std::llround(lluvia.numero()));
         resultado.temperaturaMaxima = maxima;
@@ -1249,7 +1249,7 @@ Resultado consultarClima(const std::string& ciudad, int dia, Contexto& ctx) {
     std::string t = cuando + " en " + nombre + " se espera " + tiempoDe(static_cast<int>(d.at("weather_code").at(static_cast<size_t>(dia)).numero())) +
                     ", con una máxima de " + grados(d.at("temperature_2m_max").at(static_cast<size_t>(dia)).numero()) + " y una mínima de " +
                     grados(d.at("temperature_2m_min").at(static_cast<size_t>(dia)).numero());
-    t += lluvia.esNulo() ? "." : ", y " + porcentaje(lluvia) + " de probabilidad de lluvia.";
+    t += lluvia.esNulo() ? "." : ", y una probabilidad promedio de " + porcentaje(lluvia) + " de lluvia.";
     Resultado resultado = res(t, "clima");
     resultado.probabilidadLluvia = lluvia.esNulo() ? -1 : static_cast<int>(std::llround(lluvia.numero()));
     resultado.temperaturaMaxima = maxima;

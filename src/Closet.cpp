@@ -10,14 +10,15 @@ namespace {
 const std::map<std::string, std::string>& categorias() {
     static const std::map<std::string, std::string> m = {
         {"camisa", "superior"}, {"camiseta", "superior"}, {"playera", "superior"}, {"blusa", "superior"},
-        {"polo", "superior"}, {"sudadera", "superior"}, {"sueter", "superior"}, {"jersey", "superior"},
+        {"polo", "superior"},
         {"top", "superior"}, {"remera", "superior"},
         {"pantalon", "inferior"}, {"jean", "inferior"}, {"jeans", "inferior"}, {"vaquero", "inferior"},
         {"falda", "inferior"}, {"short", "inferior"}, {"bermuda", "inferior"},
         {"vestido", "vestido"},
-        {"zapato", "calzado"}, {"zapatilla", "calzado"}, {"tenis", "calzado"}, {"bota", "calzado"},
+        {"zapato", "calzado"}, {"tacon", "calzado"}, {"zapatilla", "calzado"}, {"tenis", "calzado"}, {"bota", "calzado"},
         {"botin", "calzado"}, {"sandalia", "calzado"}, {"mocasin", "calzado"}, {"sneaker", "calzado"},
-        {"chaqueta", "abrigo"}, {"chamarra", "abrigo"}, {"abrigo", "abrigo"}, {"saco", "abrigo"},
+        {"sueter", "abrigo"}, {"sweater", "abrigo"}, {"hoodie", "abrigo"}, {"sudadera", "abrigo"},
+        {"jersey", "abrigo"}, {"chaqueta", "abrigo"}, {"chamarra", "abrigo"}, {"abrigo", "abrigo"}, {"saco", "abrigo"},
         {"blazer", "abrigo"}, {"gabardina", "abrigo"}, {"cazadora", "abrigo"}, {"campera", "abrigo"},
         {"impermeable", "abrigo"}, {"parka", "abrigo"}, {"chaleco", "abrigo"}};
     return m;
@@ -53,9 +54,9 @@ std::string buscar(const std::map<std::string, std::string>& tabla, const std::s
 
 }
 
-std::string categoriaDePalabra(const std::string& palabra) { return buscar(categorias(), palabra); }
-std::string colorDePalabra(const std::string& palabra) { return buscar(colores(), palabra); }
-std::string estiloDePalabra(const std::string& palabra) { return buscar(estilos(), palabra); }
+std::string categoriaDePalabra(const std::string& palabra) { return buscar(categorias(), texto::normalizar(palabra)); }
+std::string colorDePalabra(const std::string& palabra) { return buscar(colores(), texto::normalizar(palabra)); }
+std::string estiloDePalabra(const std::string& palabra) { return buscar(estilos(), texto::normalizar(palabra)); }
 
 std::string estiloEnTexto(const std::string& frase) {
     for (const std::string& palabra : texto::dividir(texto::normalizar(frase)))

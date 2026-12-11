@@ -241,7 +241,8 @@ int main() {
                 if (tiene(url, "api.open-meteo.com"))
                     return {200, R"({"current":{"temperature_2m":19.4,"apparent_temperature":18.2,"weather_code":2,"wind_speed_10m":7.6},)"
                                  R"("daily":{"weather_code":[2,61,3],"temperature_2m_max":[)" + std::to_string(maxima) + R"(,21,22],)"
-                                 R"("temperature_2m_min":[14.2,13,14],"precipitation_probability_max":[40,80,10]}})"};
+                                 R"("temperature_2m_min":[14.2,13,14],"precipitation_probability_max":[100,100,100],
+                                     "precipitation_probability_mean":[40,80,10]}})"};
                 throw ErrorRed("URL inesperada: " + url);
             };
         };

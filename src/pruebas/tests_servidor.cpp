@@ -47,7 +47,8 @@ static RespuestaHttp falsoHttp(const std::string&, const std::string& url, const
     if (contiene(url, "api.open-meteo.com"))
         return ok(R"({"current":{"temperature_2m":19.4,"apparent_temperature":18.2,"weather_code":2,"wind_speed_10m":7.6},
                       "daily":{"weather_code":[2,61,3],"temperature_2m_max":[23.1,21,22],"temperature_2m_min":[14.2,13,14],
-                               "precipitation_probability_max":[40,80,10]}})");
+                               "precipitation_probability_max":[100,100,100],
+                               "precipitation_probability_mean":[40,80,10]}})");
     if (contiene(url, "action=query")) {
         if (contiene(url, "inexistente")) return ok(R"({"query":{"search":[]}})");
         return ok(contiene(url, "mercurio") ? R"({"query":{"search":[{"title":"Mercurio"}]}})" : R"({"query":{"search":[{"title":"Fotosíntesis"}]}})");
@@ -285,7 +286,7 @@ static int probarApi() {
     { auto r = app->manejar(peticion("GET", "/")); CHECK(r.estado == 200 && contiene(r.tipo, "text/html") && contiene(r.cuerpo, "jarvis")); }
 
 
-    CHECK(!contiene(ajustar("{}").cuerpo, "\"proveedor\""));
+    CHECK(!contiene(ajustar("{}").cuerpo, "\"opcionDesconocida\""));
     CHECK(contiene(msg("hola Jarvis").at("respuesta").texto(), "Todos los sistemas en línea"));
     Json r = msg("cuánto es quince por ocho");
     CHECK(r.at("origen").texto() == "habilidad" && contiene(r.at("respuesta").texto(), "El resultado es 120"));
@@ -445,12 +446,12 @@ static int probarApi() {
     CHECK(contiene(msg("te lo agradezco").at("respuesta").texto(), "Hasta pronto"));
     CHECK(contiene(msg("vale").at("respuesta").texto(), "Hasta pronto"));
     CHECK(contiene(msg("ok, ¿qué hora es?").at("respuesta").texto(), "Son las"));
-    ajustar("{\"ciudad\":\"Mérida\",\"proveedor\":\"claude\",\"modeloOllama\":\"../x\"}");
+    ajustar("{\"ciudad\":\"Mérida\",\"opcionDesconocida\":\"../x\"}");
     app.reset();
     app = std::make_unique<Servidor>(cfg, http);
     auto aj = *Json::parse(ajustar("{}").cuerpo);
     CHECK(aj.at("trato").texto() == "Daniel" && aj.at("ciudad").texto() == "Mérida");
-    CHECK(!aj.contiene("proveedor") && !aj.contiene("claves") && !aj.contiene("modeloOllama"));
+    CHECK(!aj.contiene("opcionDesconocida"));
     { std::ifstream f(base / "datos" / "ajustes.json"); std::stringstream ss; ss << f.rdbuf(); CHECK(Json::parse(ss.str())); }
 
     red = [](const std::string&, const std::string&, const std::vector<std::string>&) -> RespuestaHttp { throw ErrorRed("sin red"); };

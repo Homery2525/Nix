@@ -9,7 +9,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 find_package(Threads REQUIRED)
-find_package(CURL REQUIRED)   # cliente HTTP del hito (clima, Wikipedia y cerebros)
+find_package(CURL REQUIRED)   # consultas de clima y Wikipedia
 
 set(NIX_DESIGNAR_DIR "" CACHE PATH "Copia local de DeSiGNAR (vacío = descargarla de GitHub)")
 set(DESIGNAR_BUILD_SAMPLES OFF CACHE BOOL "" FORCE)

@@ -26,6 +26,7 @@ const Regla REGLAS[] = {
 
     {I::CrearNota, "nota", 3}, {I::CrearNota, "anota", 3}, {I::CrearNota, "anotar", 3},
     {I::CrearNota, "apunta", 3}, {I::CrearNota, "apuntar", 3}, {I::CrearNota, "toma nota", 3},
+    {I::CrearNota, "guarda que", 3},
     {I::CrearNota, "guarda", 1},
 
     {I::ListarTareas, "mis tareas", 4}, {I::ListarTareas, "tareas", 2}, {I::ListarTareas, "mis pendientes", 4},
@@ -108,15 +109,28 @@ const std::set<std::string> COLA = {"de", "a", "al", "para", "el", "la", "en", "
 
 int numero(const std::string& t) {
     static const std::map<std::string, int> m = {
-        {"un", 1}, {"una", 1}, {"dos", 2}, {"tres", 3}, {"cuatro", 4}, {"cinco", 5}, {"seis", 6},
-        {"siete", 7}, {"ocho", 8}, {"nueve", 9}, {"diez", 10}, {"once", 11}, {"doce", 12}};
+        {"cero", 0}, {"un", 1}, {"uno", 1}, {"una", 1}, {"dos", 2}, {"tres", 3}, {"cuatro", 4},
+        {"cinco", 5}, {"seis", 6}, {"siete", 7}, {"ocho", 8}, {"nueve", 9}, {"diez", 10},
+        {"once", 11}, {"doce", 12}, {"trece", 13}, {"catorce", 14}, {"quince", 15},
+        {"dieciseis", 16}, {"diecisiete", 17}, {"dieciocho", 18}, {"diecinueve", 19},
+        {"veinte", 20}, {"veintiuno", 21}, {"veintiun", 21}, {"veintidos", 22}, {"veintitres", 23},
+        {"veinticuatro", 24}, {"veinticinco", 25}, {"veintiseis", 26}, {"veintisiete", 27},
+        {"veintiocho", 28}, {"veintinueve", 29}, {"treinta", 30}, {"cuarenta", 40}, {"cincuenta", 50}};
     if (t.empty()) return -1;
     if (std::isdigit(static_cast<unsigned char>(t[0]))) {
         if (t.size() > 6) return -1;
         return std::stoi(t);
     }
-    auto it = m.find(t);
-    return it == m.end() ? -1 : it->second;
+    if (auto it = m.find(t); it != m.end()) return it->second;
+    const size_t y = t.find(" y ");
+    if (y != std::string::npos) {
+        const auto decena = m.find(t.substr(0, y));
+        const auto unidad = m.find(t.substr(y + 3));
+        if (decena != m.end() && unidad != m.end() && decena->second >= 30 && decena->second <= 50 &&
+            unidad->second >= 1 && unidad->second <= 9)
+            return decena->second + unidad->second;
+    }
+    return -1;
 }
 
 
@@ -140,7 +154,8 @@ void extraerFechaHora(std::string& w, std::time_t ahora, Entidades& e) {
         reMerManana(R"(\b(de la|por la|en la|esta) manana\b)"),
         reMerTN(R"(\b(de la|por la|en la|esta) (tarde|noche)\b)"),
         reRelativo(R"(\ben (?:(\d{1,4}|una|un|dos|tres|cuatro|cinco) (horas?|minutos?)|media hora)\b)"),
-        reHora(R"(\b(?:a|para) la(?:s)? (\d{1,2}|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)(?::(\d{2}))?(?: (y media|y cuarto|menos cuarto|en punto))?\b)"),
+        reHoraMinutos(R"(\b(?:a|para) la(?:s)? (\d{1,2}|cero|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|veintiuno|veintiun|veintidos|veintitres) y (media|cuarto|menos cuarto|en punto|\d{1,2}|[a-z]+(?: y [a-z]+)?)\b)"),
+        reHora(R"(\b(?:a|para) la(?:s)? (\d{1,2}|cero|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|veintiuno|veintiun|veintidos|veintitres)(?::(\d{1,2})| y (media|cuarto|menos cuarto|en punto|\d{1,2}|[a-z]+(?: y [a-z]+)?))?\b)"),
         reNumAmPm(R"(\b(\d{1,2}) (am|pm)\b)"),
         reHoraSuelta(R"(\b(\d{1,2}):(\d{2})\b)"),
         reAmPm(R"(\b(am|pm)\b)"),
@@ -176,12 +191,19 @@ void extraerFechaHora(std::string& w, std::time_t ahora, Entidades& e) {
         relativo = true;
         if (g[0].find("media hora") != std::string::npos) relMin = 30;
         else { int n = numero(g[1]); relMin = (g[2][0] == 'h') ? n * 60 : n; }
+    } else if (extraer(w, reHoraMinutos, g)) {
+        h = numero(g[1]);
+        if (g[2] == "media") min = 30;
+        else if (g[2] == "cuarto") min = 15;
+        else if (g[2] == "menos cuarto") { h = (h <= 1) ? 12 : h - 1; min = 45; }
+        else if (g[2] != "en punto") min = numero(g[2]);
     } else if (extraer(w, reHora, g)) {
         h = numero(g[1]);
         if (!g[2].empty()) min = std::stoi(g[2]);
-        if (g[3] == "y media") min = 30;
-        else if (g[3] == "y cuarto") min = 15;
+        if (g[3] == "media") min = 30;
+        else if (g[3] == "cuarto") min = 15;
         else if (g[3] == "menos cuarto") { h = (h <= 1) ? 12 : h - 1; min = 45; }
+        else if (g[3] != "en punto" && !g[3].empty()) min = numero(g[3]);
     } else if (extraer(w, reNumAmPm, g)) {
         h = std::stoi(g[1]);
         mer = (g[2] == "am") ? Mer::AM : Mer::PM;

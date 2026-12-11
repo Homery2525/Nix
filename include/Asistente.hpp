@@ -43,7 +43,7 @@ public:
     bool eliminarPrenda(int id) { return repo_.eliminarPrenda(id); }
     Outfit outfitPara(const std::string& estilo, const std::string& color = "", bool abrigo = false,
                       bool vestido = false) const {
-        return armarOutfit(repo_.prendas(), estilo, color, abrigo, vestido);
+        return armarOutfit(repo_.prendas(), estilo, color, abrigo, vestido, outfitSecuencia_++);
     }
 
     std::string colorPreferido() const;
@@ -101,6 +101,7 @@ private:
     bool outfitPendiente_ = false, outfitAbrigoPendiente_ = false, outfitVestidoPendiente_ = false;
     int ultimaPrendaId_ = 0;
     std::optional<Outfit> ultimoOutfit_;
+    mutable unsigned outfitSecuencia_ = 0;
 
     struct CacheAnalisis { std::string frase; std::time_t ahora = 0; bool valido = false; Resultado resultado; };
     mutable CacheAnalisis cache_;

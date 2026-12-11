@@ -21,7 +21,7 @@ struct Outfit {
 
 Outfit armarOutfit(const std::vector<Prenda>& closet, const std::string& estilo,
                    const std::string& colorPreferido = "", bool necesitaAbrigo = false,
-                   bool vestidoPreferido = false);
+                   bool vestidoPreferido = false, unsigned variacion = 0);
 
 
 std::string describirOutfit(const Outfit& outfit);
